@@ -18,6 +18,11 @@ the update over Matter OTA.
   server in the Thread Network Data and resolves once more. With several
   border routers (e.g. a Google Nest Hub next to an OpenThread BR) the server
   the SRP client picked may not answer for a lamp registered at another one.
+  Commands that fail together switch the server only once, so they no longer
+  ping-pong between two servers and land back on the one that just failed.
+- **Presses no longer pile up while a bound lamp is unreachable.** A newer
+  command for the same lamp and cluster replaces the one still waiting for a
+  session, so a lamp that comes back gets one toggle instead of all of them.
 - **6x PCB button no longer reboots the module** when the Add-on sensors run.
   Only the UART0 bus clock is switched off at boot; switching its source clock
   off too left the console without a clock after GPIO16/17 were handed back,
