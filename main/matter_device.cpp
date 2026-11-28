@@ -438,6 +438,28 @@ static bool dns_switch_to_next_server()
     ESP_LOGW(TAG, "DNS: switched to DNS/SRP server %u of %u: %s", next + 1, count, str);
     return true;
 }
+
+/*
+ * Every command waiting on the same peer lookup fails at the same moment. Only
+ * the first failure switches the server; the others retry against the server it
+ * picked, instead of each switching once more and ending up back on the server
+ * that just failed.
+ */
+static constexpr int64_t kDnsSwitchHoldUs = 5 * 1000 * 1000;
+static int64_t s_dns_switch_us = 0;
+
+static bool dns_use_next_server()
+{
+    const int64_t now = esp_timer_get_time();
+    if (s_dns_switch_us != 0 && now - s_dns_switch_us < kDnsSwitchHoldUs) {
+        return true;
+    }
+    if (!dns_switch_to_next_server()) {
+        return false;
+    }
+    s_dns_switch_us = now;
+    return true;
+}
 #endif
 
 static constexpr uint32_t kInvokeResponseTimeoutMs = 1500;
@@ -452,10 +474,45 @@ struct DirectSendCtx {
     chip::System::Clock::Timestamp peerActivityAtSend = chip::System::Clock::kZero;
     bool retried = false;
     bool dnsServerSwitched = false;
+    /* Still waiting for a session, nothing handed to the peer yet. */
+    bool waiting = true;
+    /* A newer command for the same peer and cluster replaced this one. */
+    bool superseded = false;
+    DirectSendCtx *next = nullptr;
+
+    static DirectSendCtx *s_list;
 
     DirectSendCtx(const BindingCommandData &d, const Binding::TableEntry &e)
         : cmd(d), entry(e),
-          connCb(OnConn, this), failCb(OnFail, this) {}
+          connCb(OnConn, this), failCb(OnFail, this)
+    {
+        /* While a peer cannot be reached every press waits on the same lookup,
+         * and all of them would be sent together once it succeeds - several
+         * toggles in a row. Only the newest press per peer and cluster goes out. */
+        for (DirectSendCtx *o = s_list; o != nullptr; o = o->next) {
+            if (o->waiting && !o->superseded && o->entry.fabricIndex == e.fabricIndex &&
+                o->entry.nodeId == e.nodeId && o->entry.remote == e.remote &&
+                o->cmd.clusterId == d.clusterId) {
+                o->superseded = true;
+                ESP_LOGW(TAG, "DirectSend: newer command for [%u:0x%llx] cluster 0x%lx "
+                              "replaces the one still waiting for a session",
+                         e.fabricIndex, (unsigned long long) e.nodeId,
+                         (unsigned long) d.clusterId);
+            }
+        }
+        next   = s_list;
+        s_list = this;
+    }
+
+    ~DirectSendCtx()
+    {
+        for (DirectSendCtx **pp = &s_list; *pp != nullptr; pp = &(*pp)->next) {
+            if (*pp == this) {
+                *pp = next;
+                break;
+            }
+        }
+    }
 
     chip::ScopedNodeId Peer() const {
         return chip::ScopedNodeId(entry.nodeId, entry.fabricIndex);
@@ -517,6 +574,7 @@ struct DirectSendCtx {
             return;
         }
         retried = true;
+        waiting = true;
 
         if (secure != nullptr) {
             /* Evict, do not just mark defunct: eviction aborts the exchange and
@@ -540,6 +598,10 @@ struct DirectSendCtx {
     static void RetryWorker(intptr_t arg)
     {
         auto *self = reinterpret_cast<DirectSendCtx *>(arg);
+        if (self->superseded) {
+            chip::Platform::Delete(self);
+            return;
+        }
         chip::Server::GetInstance().GetCASESessionManager()->
             FindOrEstablishSession(self->Peer(), &self->connCb, &self->failCb);
     }
@@ -548,6 +610,11 @@ struct DirectSendCtx {
                        const chip::SessionHandle &sh)
     {
         auto *self = static_cast<DirectSendCtx *>(raw);
+        if (self->superseded) {
+            chip::Platform::Delete(self);
+            return;
+        }
+        self->waiting = false;
         auto &d = self->cmd;
         auto &b = self->entry;
         ESP_LOGI(TAG, "DirectSend: session ready -> remote ep %u cluster 0x%lx cmd 0x%lx",
@@ -633,11 +700,15 @@ struct DirectSendCtx {
                  (unsigned long long)peer.GetNodeId(),
                  err.Format());
         auto *self = static_cast<DirectSendCtx *>(raw);
+        if (self->superseded) {
+            chip::Platform::Delete(self);
+            return;
+        }
 #if CHIP_DEVICE_CONFIG_ENABLE_THREAD && CONFIG_OPENTHREAD_DNS_CLIENT
         /* A discovery timeout usually means the DNS server did not answer for
          * this peer: ask the next DNS/SRP server once. Deferred like the
          * invoke retry, since this runs inside a session-setup callback. */
-        if (err == CHIP_ERROR_TIMEOUT && !self->dnsServerSwitched && dns_switch_to_next_server()) {
+        if (err == CHIP_ERROR_TIMEOUT && !self->dnsServerSwitched && dns_use_next_server()) {
             self->dnsServerSwitched = true;
             ESP_LOGW(TAG, "DirectSend: resolving [%u:0x%llx] again via the next DNS server",
                      peer.GetFabricIndex(), (unsigned long long)peer.GetNodeId());
@@ -651,6 +722,8 @@ struct DirectSendCtx {
         chip::Platform::Delete(self);
     }
 };
+
+DirectSendCtx *DirectSendCtx::s_list = nullptr;
 
 static void expire_peer_sessions(const chip::ScopedNodeId &peer)
 {
