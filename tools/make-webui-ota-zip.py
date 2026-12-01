@@ -47,6 +47,8 @@ MODELS = {
     "1pm-gen4":    "S1PMG4",
     "2pm-gen4":    "S2PMG4",
     "i4-gen4":     "I4G4",
+    "1l-gen4":     "S1LG4",
+    "2l-gen4":     "S2LG4",
 }
 PLATFORM     = "esp32c6"
 # Kept above any stock version; the device never refuses it as a downgrade.

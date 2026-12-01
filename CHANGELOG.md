@@ -7,6 +7,13 @@ the update over Matter OTA.
 
 ## 1.7.0 — 2026-11-05
 
+- **Shelly 1L / 2L Gen4 probe profile.** New device types "Shelly 1L Gen4
+  (probe)" and "Shelly 2L Gen4 (probe)", with Web UI install zips for app codes
+  S1LG4 / S2LG4. The probe talks to the relay STM32 over UART1 (RX GPIO10,
+  TX GPIO1, 115200) read-only: it sends the handshake and reads relays 0 and 1
+  every 30 s, logging every byte. It never switches a relay and never drives the
+  STM BOOT0 (GPIO5) or RESET (GPIO4) lines. See STES.md.
+
 - **Built on ESP-IDF v6.0.2 and esp-matter `release/v1.6.1`** (was v5.5.5 /
   `release/v1.6`). cJSON now comes from the `espressif/cjson` managed
   component, since ESP-IDF 6 dropped its built-in `json` component.

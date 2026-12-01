@@ -422,7 +422,7 @@ static esp_err_t api_srp_mode_post(httpd_req_t *req)
 
 static esp_err_t api_hw_config_get(httpd_req_t *req)
 {
-    char json[512];
+    char json[768];
     int pos = 0;
     const hw_profile_t *cur = hw_profile();
 
