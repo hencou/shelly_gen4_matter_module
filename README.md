@@ -105,6 +105,11 @@ See [STOCK_GPIO.md](STOCK_GPIO.md) for the evidence per field. The Add-on Analog
 only Digital IN moves. On the i4 Gen4 the Digital IN pin is not established yet,
 so only 1-Wire and Analog IN are enabled there.
 
+On the **1L / 2L Gen4** the latching relays are switched by an STM32 over UART
+(STES, see [STES.md](STES.md)). Select the device type on the management page
+after installing the `1l-gen4` / `2l-gen4` zip. The 1L is tested on hardware;
+the 2L is not yet. These models have no Add-on, power meter or known board NTC.
+
 The polarity is the same on every model: relays are **active-high**, status LEDs
 **active-low**, the onboard button and Add-on Digital IN **active-low** (internal
 pull-up), and the wall-switch inputs **active-high** in normal operation (see

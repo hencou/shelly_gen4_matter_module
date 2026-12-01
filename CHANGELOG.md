@@ -14,8 +14,8 @@ the update over Matter OTA.
   Gen4" device types now switch their latching relays through the STM32. The
   firmware sends STES `0x50`/`0x51` after the handshake and confirms each switch
   through the state the STM reports. The state is re-read every 30 s. The UART
-  and the protocol were confirmed with the 1.7.0 probe on a 1L, but switching
-  itself is not yet verified on hardware. See STES.md.
+  and the protocol were confirmed with the 1.7.0 probe on a 1L. Switching works
+  on a 1L. The 2L is not yet tested on hardware. See STES.md.
 
 ## 1.7.0 — 2026-11-05
 
