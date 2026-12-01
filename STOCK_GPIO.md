@@ -61,8 +61,9 @@ looked at in detail.
 ### Shelly 1L Gen4 / 2L Gen4
 
 The relays sit behind an STM32 driven over UART. See [STES.md](STES.md) for
-the pins found so far (SW1 6, SW2 3, button 7, LED 9) and the protocol.
-Not supported by this firmware yet.
+the pins (SW1 6, SW2 3, button 7, LED 9, STM UART1 RX 10 / TX 1, BOOT0 5,
+RESET 4) and the protocol. Supported since 1.7.1: the 1L is tested on hardware,
+the 2L is not yet.
 
 Notes on individual findings:
 

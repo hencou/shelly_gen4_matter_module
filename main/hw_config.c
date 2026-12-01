@@ -112,7 +112,7 @@ static const hw_profile_t s_profiles[HW_TYPE_COUNT] = {
          * GPIO5, RESET GPIO4); see stes.c. */
         .type = HW_1L_GEN4, .name = "Shelly 1L Gen4",
         .relay_gpio = -1, .relay2_gpio = -1,
-        .switch_gpio = 6, .switch2_gpio = -1, .button_gpio = 7,
+        .switch_gpio = 6, .switch2_gpio = 3, .button_gpio = 7,
         .switch3_gpio = -1, .switch4_gpio = -1,
         .led_gpio = 9, .led_active_high = false,
         .has_addon = false, .addon_digital_gpio = -1,

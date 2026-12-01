@@ -2,9 +2,10 @@
 
 Status: **implemented in `main/stes.c` (1.7.1).** The protocol below comes from
 static disassembly of the stock images `S1LG4` 2.0.1 and `S2LG4` 2.0.1. The
-UART, the frame format, the handshake and the `0x52` reply are confirmed on a
-1L (see *On-device capture*). Relay switching (`0x50`/`0x51`) and the 2L are not
-yet confirmed on hardware. Items marked *open* are not established yet.
+UART, the frame format, the handshake, the `0x52` reply and relay switching
+(`0x50`/`0x51`, from a Lua script on SW1) are confirmed on a 1L (see
+*On-device capture*). **The 1L works.** The 2L is not yet confirmed on hardware.
+Items marked *open* are not established yet.
 
 ## Architecture
 
@@ -92,6 +93,9 @@ RX AA 55 04 D2 00 00 00 2A    status 0, relay 0, state 0 (off)
 TX AA 55 02 52 01 AB    read relay 1
 RX AA 55 04 D2 00 01 FF 2A    status 0, relay 1, state 0xFF (no relay 1 on the 1L)
 ```
+
+With the 1.7.1 driver, `output.relay_toggle()` from a script on SW1 switches the
+1L relay on and off.
 
 ## Firmware driver
 

@@ -98,12 +98,17 @@ for the relay(s), wall-switch input(s), onboard button and status LED.
 | **Shelly 1PM Gen4** | GPIO4 | GPIO10 | GPIO1 | GPIO11 | yes (GPIO12) | BL0942 (UART1 GPIO7 + GPIO6, 9600 baud) | GPIO3 |
 | **Shelly 2PM Gen4** | GPIO5 + GPIO3 | GPIO11 + GPIO10 | GPIO12 | GPIO18 | yes (GPIO1) | ADE7953 dual-channel (IRQ=GPIO19, I2C SDA=GPIO6 SCL=GPIO7) | GPIO4 |
 | **Shelly i4 Gen4** | — | GPIO10 + GPIO7 + GPIO6 + GPIO5 (SW1–SW4) | GPIO4 | GPIO11 | yes (1-Wire + Analog IN; Digital IN not yet) | — | — |
-| **Shelly 1L / 2L Gen4** | latching, via STM32 on UART1 (GPIO10/GPIO1), see [STES.md](STES.md) | GPIO6 (+ GPIO3 on 2L) | GPIO7 | GPIO9 | — | — | — |
+| **Shelly 1L / 2L Gen4** | latching, via STM32 on UART1 (GPIO10/GPIO1), see [STES.md](STES.md) | GPIO6 + GPIO3 (SW1, SW2) | GPIO7 | GPIO9 | — | — | — |
 
 See [STOCK_GPIO.md](STOCK_GPIO.md) for the evidence per field. The Add-on Analog IN
 (GPIO17) and 1-Wire (GPIO16 in / GPIO9 out) are identical on every Add-on model;
 only Digital IN moves. On the i4 Gen4 the Digital IN pin is not established yet,
 so only 1-Wire and Analog IN are enabled there.
+
+On the **1L / 2L Gen4** the latching relays are switched by an STM32 over UART
+(STES, see [STES.md](STES.md)). Select the device type on the management page
+after installing the `1l-gen4` / `2l-gen4` zip. The 1L is tested on hardware;
+the 2L is not yet. These models have no Add-on, power meter or known board NTC.
 
 The polarity is the same on every model: relays are **active-high**, status LEDs
 **active-low**, the onboard button and Add-on Digital IN **active-low** (internal

@@ -657,7 +657,7 @@ other button events.
 
 ### Input
 - `input.button_event()` → string or nil
-- `input.button_id()` → integer (0=SW / i4 SW1, 1=Digital IN, 2=PCB, 3=SW2 on 2PM / i4, 4=SW3 and 5=SW4 on i4)
+- `input.button_id()` → integer (0=SW / i4 SW1, 1=Digital IN, 2=PCB, 3=SW2 on 2PM / 1L / 2L / i4, 4=SW3 and 5=SW4 on i4)
 - `input.sw([n])` → boolean (raw level of SW, or of switch input `n` = 1–4; `nil` if absent)
 - `input.digital()` → boolean
 - `input.device_btn()` → boolean
