@@ -7,6 +7,9 @@ the update over Matter OTA.
 
 ## 1.7.1 — 2026-12-01
 
+- **1L Gen4: SW2 input enabled.** The 1L profile now reads SW2 (GPIO3) as
+  `input.button_id()` 3, like on the 2L. Before, only SW1 was read.
+
 - **Shelly 1L / 2L Gen4 relay control.** The "Shelly 1L Gen4" and "Shelly 2L
   Gen4" device types now switch their latching relays through the STM32. The
   firmware sends STES `0x50`/`0x51` after the handshake and confirms each switch
