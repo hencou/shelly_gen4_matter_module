@@ -1,8 +1,10 @@
 # Shelly 1L Gen4 / 2L Gen4: stock analysis (STES protocol)
 
-Status: **analysis only, nothing implemented.** Everything below comes from
-static disassembly of the stock images `S1LG4` 2.0.1 and `S2LG4` 2.0.1. None of
-it has been checked on a device. Items marked *open* are not established yet.
+Status: **implemented in `main/stes.c` (1.7.1).** The protocol below comes from
+static disassembly of the stock images `S1LG4` 2.0.1 and `S2LG4` 2.0.1. The
+UART, the frame format, the handshake and the `0x52` reply are confirmed on a
+1L (see *On-device capture*). Relay switching (`0x50`/`0x51`) and the 2L are not
+yet confirmed on hardware. Items marked *open* are not established yet.
 
 ## Architecture
 
@@ -78,22 +80,32 @@ CHK = ~((LEN - 1) + CMD + sum(PAYLOAD)) & 0xFF
 - 50 ms between handling a reply and the next send.
 - Whether the STM expects a periodic keepalive is *open*.
 
-## Read-only probe
+## On-device capture (1L, relay off)
 
-Device types *Shelly 1L Gen4 (probe)* and *Shelly 2L Gen4 (probe)* run
-`main/stes_probe.c`. Every 30 s the probe sends the handshake `0x30 [00]` and then
-`0x52 [relay]` for relays 0 and 1. It logs each frame as `stes: TX …` /
-`stes: RX …`, plus a decoded `relay N: status … state …` line. It never sends
-`0x50`/`0x51`/`0x63`/`0x64` and leaves GPIO4/GPIO5 alone. Install it with the
-`1l-gen4` / `2l-gen4` Web UI zip, then select the matching device type on the
-management page and reboot. The default 1 Gen4 profile keeps GPIO5 (STM BOOT0)
-low and only reads GPIO4/GPIO10, so the STM boots normally in the meantime.
+Captured with the 1.7.0 read-only probe:
 
-## What is needed before implementing
+```text
+TX AA 55 02 30 00 CE    handshake
+RX AA 55 04 B0 00 00 01 4B    status 0, established (no version bytes)
+TX AA 55 02 52 00 AC    read relay 0
+RX AA 55 04 D2 00 00 00 2A    status 0, relay 0, state 0 (off)
+TX AA 55 02 52 01 AB    read relay 1
+RX AA 55 04 D2 00 01 FF 2A    status 0, relay 1, state 0xFF (no relay 1 on the 1L)
+```
 
-1. ~~UART number, pins and baud~~: established above (UART1, GPIO10/GPIO1, 115200).
-2. The relay-status reply layout, and the 2L relay index mapping.
-3. A unit to test on, powered from an isolated supply. Without a neutral the
-   PCB sits at mains potential.
-4. A safe fallback: never send the STM bootloader sequence, and do not switch
-   when the handshake fails.
+## Firmware driver
+
+Device types *Shelly 1L Gen4* / *Shelly 2L Gen4* (`stes_relays` = 1 / 2) route
+`relay_set_ch()` to `stes.c`. One task owns UART1. It handshakes every 1 s until
+the STM answers, then reads each relay with `0x52`. When a requested state differs
+from the state the STM reported, it sends `0x50 [ch]` (ON) or `0x51 [ch]` (OFF),
+the same mapping as stock (`cmd = 0x51 - on`). It gives up after 3 attempts until
+the next request, and re-reads the states every 30 s. Three failed exchanges in a
+row trigger a new handshake. GPIO4 (RESET) and GPIO5 (BOOT0) are never touched,
+and nothing is sent to the STM before the handshake succeeds. Raw frames are
+logged at debug level, except for ON/OFF commands, which are logged at info level.
+
+## Open
+
+1. The 2L relay index mapping, and what `0xFF` means on a 2L.
+2. The meaning of status `0x12` and state `2`.

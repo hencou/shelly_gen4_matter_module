@@ -28,8 +28,8 @@ typedef enum {
     HW_1PM_GEN4    = 2,   /* Shelly 1PM Gen4 (BL0942 power meter) */
     HW_2PM_GEN4    = 3,   /* Shelly Plus 2PM Gen4 (2 relays, ADE7953 dual meter) */
     HW_I4_GEN4     = 4,   /* Shelly i4 Gen4 (no relay, 4 switch inputs) */
-    HW_1L_GEN4     = 5,   /* Shelly 1L Gen4 (latching relay via STM32, STES probe only) */
-    HW_2L_GEN4     = 6,   /* Shelly 2L Gen4 (2 latching relays via STM32, STES probe only) */
+    HW_1L_GEN4     = 5,   /* Shelly 1L Gen4 (latching relay via STM32) */
+    HW_2L_GEN4     = 6,   /* Shelly 2L Gen4 (2 latching relays via STM32) */
     HW_TYPE_COUNT
 } hw_device_type_t;
 
@@ -62,7 +62,7 @@ typedef struct {
     int pm_i2c_scl;          /* ADE7953 I2C SCL (PM_ADE7953) */
     int pm_i2c_irq;          /* ADE7953 IRQ (-1 = unused) */
     int ntc_gpio;            /* onboard NTC ADC pin (-1 = none) */
-    bool has_stes;           /* relays behind an STM32 on the STES UART (1L/2L) */
+    int stes_relays;         /* latching relays behind the STM32 on the STES UART (1L/2L), 0 = none */
 } hw_profile_t;
 
 /* Load the active device type from NVS and select the matching profile.

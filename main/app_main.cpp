@@ -24,7 +24,6 @@ extern "C" {
 #include "power_meter.h"
 #include "ade7953.h"
 #include "board_temp.h"
-#include "stes_probe.h"
 #include "ota.h"
 #include "shelly_boot.h"
 #include "loader_migrate.h"
@@ -409,10 +408,6 @@ extern "C" void app_main(void)
     }
 
     board_temp_init();
-
-    if (hw_profile()->has_stes) {
-        stes_probe_start();
-    }
 
     if (commissioned) {
         status_led_set(STATUS_LED_HEARTBEAT);
