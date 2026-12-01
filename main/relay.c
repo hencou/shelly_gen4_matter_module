@@ -1,13 +1,15 @@
 /*
- * Local relay(s). Single relay on 1/Mini/1PM Gen4; two relays on 2PM Gen4;
- * none on i4 Gen4.
- * GPIOs come from the active hardware profile. State is persisted in NVS per
+ * Local relay(s). Single relay on 1/Mini/1PM/1L Gen4; two relays on 2PM/2L
+ * Gen4; none on i4 Gen4.
+ * GPIOs come from the active hardware profile; on the 1L/2L the latching
+ * relays are switched by the STM32 over STES (stes.c). State is persisted in NVS per
  * channel for power-outage recovery.
  */
 
 #include "relay.h"
 #include "app_config.h"
 #include "hw_config.h"
+#include "stes.h"
 
 #include "driver/gpio.h"
 #include "esp_log.h"
@@ -21,6 +23,7 @@ static const char *NVS_KEY_STATE[RELAY_MAX_CH] = { "state", "state2" };
 static bool s_state[RELAY_MAX_CH];
 static int  s_gpio[RELAY_MAX_CH] = { -1, -1 };
 static int  s_count = 1;
+static bool s_stes;
 
 static void persist(int ch)
 {
@@ -51,6 +54,17 @@ void relay_init(void)
     s_gpio[0] = hw->relay_gpio;
     s_gpio[1] = hw->relay2_gpio;
     s_count = (hw->relay_gpio < 0) ? 0 : (hw->relay2_gpio >= 0) ? 2 : 1;
+    if (hw->stes_relays > 0) {
+        s_stes = true;
+        s_count = hw->stes_relays;
+        stes_init(s_count);
+        for (int ch = 0; ch < s_count; ch++) {
+            s_state[ch] = restore(ch);
+            stes_relay_set(ch, s_state[ch]);
+            ESP_LOGI(TAG, "relay ch%d init via STM, state=%s", ch, s_state[ch] ? "ON" : "OFF");
+        }
+        return;
+    }
     if (s_count == 0) {
         ESP_LOGI(TAG, "no relay on this model");
         return;
@@ -85,7 +99,11 @@ void relay_set_ch(int ch, bool on)
         return;
     }
     s_state[ch] = on;
-    gpio_set_level(s_gpio[ch], on ? 1 : 0);
+    if (s_stes) {
+        stes_relay_set(ch, on);
+    } else {
+        gpio_set_level(s_gpio[ch], on ? 1 : 0);
+    }
     persist(ch);
 }
 

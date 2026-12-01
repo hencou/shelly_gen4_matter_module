@@ -1,4 +1,4 @@
-# Shelly Gen4 Matter Module — open-source Matter over Thread firmware for Shelly 1 Gen4, 1 Mini Gen4, 1PM Gen4, 2PM Gen4 and i4 Gen4
+# Shelly Gen4 Matter Module — open-source Matter over Thread firmware for Shelly 1 Gen4, 1 Mini Gen4, 1PM Gen4, 2PM Gen4, i4 Gen4 and 1L/2L Gen4
 
 [![Latest release](https://img.shields.io/github/v/release/hencou/shelly_gen4_matter_module?label=release)](https://github.com/hencou/shelly_gen4_matter_module/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -7,7 +7,7 @@
 ![ESP32-C6](https://img.shields.io/badge/ESP32--C6-ESP--IDF%206.0-orange)
 
 Replacement firmware that turns a **Shelly 1 Gen4**, **Shelly 1 Mini Gen4**,
-**Shelly 1PM Gen4**, **Shelly 2PM Gen4** or **Shelly i4 Gen4** (all ESP32-C6) into a native
+**Shelly 1PM Gen4**, **Shelly 2PM Gen4**, **Shelly i4 Gen4** or **Shelly 1L/2L Gen4** (all ESP32-C6) into a native
 **Matter over Thread** device: no Shelly app, no cloud account, no WiFi
 required. Works with **Home Assistant**, **Apple Home**, **Google Home** and any
 other Matter 1.6 controller with a Thread border router.
@@ -98,6 +98,7 @@ for the relay(s), wall-switch input(s), onboard button and status LED.
 | **Shelly 1PM Gen4** | GPIO4 | GPIO10 | GPIO1 | GPIO11 | yes (GPIO12) | BL0942 (UART1 GPIO7 + GPIO6, 9600 baud) | GPIO3 |
 | **Shelly 2PM Gen4** | GPIO5 + GPIO3 | GPIO11 + GPIO10 | GPIO12 | GPIO18 | yes (GPIO1) | ADE7953 dual-channel (IRQ=GPIO19, I2C SDA=GPIO6 SCL=GPIO7) | GPIO4 |
 | **Shelly i4 Gen4** | — | GPIO10 + GPIO7 + GPIO6 + GPIO5 (SW1–SW4) | GPIO4 | GPIO11 | yes (1-Wire + Analog IN; Digital IN not yet) | — | — |
+| **Shelly 1L / 2L Gen4** | latching, via STM32 on UART1 (GPIO10/GPIO1), see [STES.md](STES.md) | GPIO6 (+ GPIO3 on 2L) | GPIO7 | GPIO9 | — | — | — |
 
 See [STOCK_GPIO.md](STOCK_GPIO.md) for the evidence per field. The Add-on Analog IN
 (GPIO17) and 1-Wire (GPIO16 in / GPIO9 out) are identical on every Add-on model;

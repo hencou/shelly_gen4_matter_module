@@ -5,6 +5,15 @@ every version are on the [Releases page](https://github.com/hencou/shelly_gen4_m
 The Matter `SoftwareVersion` is bumped with every release so controllers offer
 the update over Matter OTA.
 
+## 1.7.1 — 2026-12-01
+
+- **Shelly 1L / 2L Gen4 relay control.** The "Shelly 1L Gen4" and "Shelly 2L
+  Gen4" device types now switch their latching relays through the STM32. The
+  firmware sends STES `0x50`/`0x51` after the handshake and confirms each switch
+  through the state the STM reports. The state is re-read every 30 s. The UART
+  and the protocol were confirmed with the 1.7.0 probe on a 1L, but switching
+  itself is not yet verified on hardware. See STES.md.
+
 ## 1.7.0 — 2026-11-05
 
 - **Shelly 1L / 2L Gen4 probe profile.** New device types "Shelly 1L Gen4
