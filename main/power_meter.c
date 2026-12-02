@@ -42,7 +42,7 @@ static const char *TAG = "power_meter";
 #define READ_INTERVAL_MS  2000
 
 /* Active scaling. A profile with measured voltage/current references derives
- * power and energy from them the way ESPHome's bl0942 does. */
+ * power and energy from them with the BL0942 datasheet constants. */
 static float s_uref = BL0942_UREF, s_iref = BL0942_IREF;
 static float s_pref = BL0942_PREF, s_eref = BL0942_EREF;
 

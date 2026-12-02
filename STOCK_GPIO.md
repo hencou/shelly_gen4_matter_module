@@ -61,9 +61,8 @@ looked at in detail.
 ### Shelly 1PM Mini Gen4 / EM Mini Gen4 / Plug US Gen4
 
 These three maps are not traced from the stock images. They come from
-[automatous-io/shelly-gen4-esphome](https://github.com/automatous-io/shelly-gen4-esphome/blob/main/docs/GPIO.md),
-which found every pin on real hardware, and its BL0942 references are measured
-per board ([CALIBRATION.md](https://github.com/automatous-io/shelly-gen4-esphome/blob/main/docs/CALIBRATION.md)).
+community measurements on real hardware, including BL0942 references measured
+per board.
 
 | Function | 1PM Mini Gen4 | EM Mini Gen4 | Plug US Gen4 |
 |---|---|---|---|

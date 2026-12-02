@@ -114,11 +114,10 @@ after installing the `1l-gen4` / `2l-gen4` zip. The 1L is tested on hardware;
 the 2L is not yet. These models have no Add-on, power meter or known board NTC.
 
 The **1PM Mini, EM Mini and Plug US Gen4** pins and BL0942 scaling come from
-hardware measurements published by
-[automatous-io/shelly-gen4-esphome](https://github.com/automatous-io/shelly-gen4-esphome/blob/main/docs/GPIO.md),
-not from the stock images. They are not yet tested with this firmware. The EM
-Mini has a smaller stock app slot (2.94 MB) and fs slot; its install zip is
-sized for that. On the Plug US the LED ring shows the status LED pattern in white.
+community hardware measurements, not from the stock images. They are not yet
+tested with this firmware. The EM Mini has a smaller stock app slot (2.94 MB)
+and fs slot; its install zip is sized for that. On the Plug US the LED ring
+shows the status LED pattern in white.
 
 The polarity is the same on every model: relays are **active-high**, status LEDs
 **active-low**, the onboard button and Add-on Digital IN **active-low** (internal

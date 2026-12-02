@@ -32,8 +32,7 @@
  * TX GPIO20 / RX GPIO19, NTC GPIO4. EM Mini Gen4: the same without relay and
  * switch. Plug US Gen4: relay GPIO4, button GPIO7, 12 x WS2812 ring on GPIO6,
  * BL0942 TX GPIO18 / RX GPIO19. These three maps and the BL0942 scaling come
- * from hardware measurements published by automatous-io/shelly-gen4-esphome
- * (docs/GPIO.md, docs/CALIBRATION.md), not from the stock images.
+ * from community hardware measurements, not from the stock images.
  *
  * Not taken from stock: the ADE7953 I2C SDA/SCL pins. Stock reads those from
  * the device configuration in NVS rather than hardcoding them, so they cannot

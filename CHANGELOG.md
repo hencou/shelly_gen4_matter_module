@@ -9,8 +9,8 @@ the update over Matter OTA.
 
 - **New device types: Shelly 1PM Mini Gen4, EM Mini Gen4 and Plug US Gen4**,
   with Web UI install zips for app codes Mini1PMG4, MiniEMG4 and PlugUSG4. Pins
-  and BL0942 scaling come from automatous-io/shelly-gen4-esphome (measured on
-  hardware). Not yet tested with this firmware. The EM Mini zip uses that
+  and BL0942 scaling are community hardware measurements, not traced from the
+  stock images. Not yet tested with this firmware. The EM Mini zip uses that
   model's smaller fs slot. The Plug US LED ring shows the status LED.
 - **BL0942 scaling per model.** The 1PM Gen4 now uses references measured on
   that board instead of the reference-design defaults (those read about 9 % low
