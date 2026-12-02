@@ -44,6 +44,9 @@ static const char *APP_FOR_HW_TYPE[HW_TYPE_COUNT] = {
     [HW_I4_GEN4]     = "I4G4",
     [HW_1L_GEN4]     = "S1LG4",
     [HW_2L_GEN4]     = "S2LG4",
+    [HW_1PM_MINI_GEN4] = "Mini1PMG4",
+    [HW_EM_MINI_GEN4]  = "MiniEMG4",
+    [HW_PLUG_US_GEN4]  = "PlugUSG4",
 };
 
 const char *stock_fw_app_for_model(const char *model)

@@ -28,6 +28,13 @@
  * boot-strap pins of the ESP32-C6. Digital IN (J6 pin 1) differs per model and
  * is not established for the i4, so it stays off.
  *
+ * 1PM Mini Gen4: relay GPIO10, switch GPIO12, button GPIO22, LED GPIO5, BL0942
+ * TX GPIO20 / RX GPIO19, NTC GPIO4. EM Mini Gen4: the same without relay and
+ * switch. Plug US Gen4: relay GPIO4, button GPIO7, 12 x WS2812 ring on GPIO6,
+ * BL0942 TX GPIO18 / RX GPIO19. These three maps and the BL0942 scaling come
+ * from hardware measurements published by automatous-io/shelly-gen4-esphome
+ * (docs/GPIO.md, docs/CALIBRATION.md), not from the stock images.
+ *
  * Not taken from stock: the ADE7953 I2C SDA/SCL pins. Stock reads those from
  * the device configuration in NVS rather than hardcoding them, so they cannot
  * be extracted from the image; the values below are unverified.
@@ -76,6 +83,7 @@ static const hw_profile_t s_profiles[HW_TYPE_COUNT] = {
         .has_addon = true, .addon_digital_gpio = 12,
         .has_pm = true, .pm_type = PM_BL0942,
         .pm_uart_tx = 6, .pm_uart_rx = 7,
+        .pm_uref = 14462.09548f, .pm_iref = 253772.51527f,
         .pm_i2c_sda = -1, .pm_i2c_scl = -1, .pm_i2c_irq = -1,
         .ntc_gpio = 3,
     },
@@ -132,6 +140,45 @@ static const hw_profile_t s_profiles[HW_TYPE_COUNT] = {
         .pm_uart_tx = -1, .pm_uart_rx = -1,
         .pm_i2c_sda = -1, .pm_i2c_scl = -1, .pm_i2c_irq = -1,
         .ntc_gpio = -1, .stes_relays = 2,
+    },
+    [HW_1PM_MINI_GEN4] = {
+        .type = HW_1PM_MINI_GEN4, .name = "Shelly 1PM Mini Gen4",
+        .relay_gpio = 10, .relay2_gpio = -1,
+        .switch_gpio = 12, .switch2_gpio = -1, .button_gpio = 22,
+        .switch3_gpio = -1, .switch4_gpio = -1,
+        .led_gpio = 5, .led_active_high = false,
+        .has_addon = false, .addon_digital_gpio = -1,
+        .has_pm = true, .pm_type = PM_BL0942,
+        .pm_uart_tx = 20, .pm_uart_rx = 19,
+        .pm_uref = 14553.25051f, .pm_iref = 255278.38517f,
+        .pm_i2c_sda = -1, .pm_i2c_scl = -1, .pm_i2c_irq = -1,
+        .ntc_gpio = 4,
+    },
+    [HW_EM_MINI_GEN4] = {
+        .type = HW_EM_MINI_GEN4, .name = "Shelly EM Mini Gen4",
+        .relay_gpio = -1, .relay2_gpio = -1,
+        .switch_gpio = -1, .switch2_gpio = -1, .button_gpio = 22,
+        .switch3_gpio = -1, .switch4_gpio = -1,
+        .led_gpio = 5, .led_active_high = false,
+        .has_addon = false, .addon_digital_gpio = -1,
+        .has_pm = true, .pm_type = PM_BL0942,
+        .pm_uart_tx = 20, .pm_uart_rx = 19,
+        .pm_uref = 14491.65075f, .pm_iref = 251625.18057f,
+        .pm_i2c_sda = -1, .pm_i2c_scl = -1, .pm_i2c_irq = -1,
+        .ntc_gpio = 4,
+    },
+    [HW_PLUG_US_GEN4] = {
+        .type = HW_PLUG_US_GEN4, .name = "Shelly Plug US Gen4",
+        .relay_gpio = 4, .relay2_gpio = -1,
+        .switch_gpio = -1, .switch2_gpio = -1, .button_gpio = 7,
+        .switch3_gpio = -1, .switch4_gpio = -1,
+        .led_gpio = 6, .led_active_high = true, .led_ws2812_count = 12,
+        .has_addon = false, .addon_digital_gpio = -1,
+        .has_pm = true, .pm_type = PM_BL0942,
+        .pm_uart_tx = 18, .pm_uart_rx = 19,
+        .pm_uref = 25169.82830f, .pm_iref = 248840.32040f,
+        .pm_i2c_sda = -1, .pm_i2c_scl = -1, .pm_i2c_irq = -1,
+        .ntc_gpio = -1,
     },
 };
 

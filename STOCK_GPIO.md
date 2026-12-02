@@ -58,6 +58,32 @@ The same image serves the i4 (`S4SN-0A24X`), i4 DC (`S4SN-0D24X`) and i4 Mini
 the table is expected to hold for all three, but only the i4 values have been
 looked at in detail.
 
+### Shelly 1PM Mini Gen4 / EM Mini Gen4 / Plug US Gen4
+
+These three maps are not traced from the stock images. They come from
+[automatous-io/shelly-gen4-esphome](https://github.com/automatous-io/shelly-gen4-esphome/blob/main/docs/GPIO.md),
+which found every pin on real hardware, and its BL0942 references are measured
+per board ([CALIBRATION.md](https://github.com/automatous-io/shelly-gen4-esphome/blob/main/docs/CALIBRATION.md)).
+
+| Function | 1PM Mini Gen4 | EM Mini Gen4 | Plug US Gen4 |
+|---|---|---|---|
+| Relay | 10 | — | 4 |
+| Wall switch | 12 | — | — |
+| Onboard button | 22 | 22 | 7 |
+| Status LED | 5 (active-low) | 5 (active-low) | 6, 12 × WS2812 (GRB) |
+| BL0942 TX / RX (UART1, 9600) | 20 / 19 | 20 / 19 | 18 / 19 (RX pull-up needed) |
+| NTC | 4 | 4 | — |
+| Other | — | PCF8563 RTC on I2C SDA 10 / SCL 11 (not used) | LTR-329 light sensor (not used) |
+
+Stock firmware leaves pad hold on the relay and LED pins of the Minis and the
+relay of the Plug US. The firmware now releases the hold on every relay and LED
+pin at boot.
+
+The EM Mini stock table (app code `MiniEMG4`, 2.2.0) differs from the rest of
+the line: `app_0` 0x2F0000 at 0x20000, `fs_0` 0xC0000 at 0x310000, `app_1` at
+0x3D0000, then `fs_1`, `emdata`, `zb_storage` and `shelly`. The firmware only
+looks partitions up by name, so it runs on that table as is.
+
 ### Shelly 1L Gen4 / 2L Gen4
 
 The relays sit behind an STM32 driven over UART. See [STES.md](STES.md) for

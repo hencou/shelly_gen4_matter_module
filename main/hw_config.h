@@ -30,6 +30,9 @@ typedef enum {
     HW_I4_GEN4     = 4,   /* Shelly i4 Gen4 (no relay, 4 switch inputs) */
     HW_1L_GEN4     = 5,   /* Shelly 1L Gen4 (latching relay via STM32) */
     HW_2L_GEN4     = 6,   /* Shelly 2L Gen4 (2 latching relays via STM32) */
+    HW_1PM_MINI_GEN4 = 7, /* Shelly 1PM Mini Gen4 (BL0942 power meter) */
+    HW_EM_MINI_GEN4  = 8, /* Shelly EM Mini Gen4 (no relay, BL0942 with CT clamp) */
+    HW_PLUG_US_GEN4  = 9, /* Shelly Plug US Gen4 (BL0942, WS2812 LED ring) */
     HW_TYPE_COUNT
 } hw_device_type_t;
 
@@ -52,12 +55,14 @@ typedef struct {
     int button_gpio;         /* onboard pair button (active-low) */
     int led_gpio;            /* status LED (-1 = none) */
     bool led_active_high;
+    int led_ws2812_count;    /* >0: led_gpio drives this many WS2812 LEDs instead of a plain LED */
     bool has_addon;          /* Shelly Plus Add-on inputs (1-Wire/digital/analog) */
     int addon_digital_gpio;  /* Add-on Digital IN (-1 = none); differs per model */
     bool has_pm;             /* any power meter present (pm_type != PM_NONE) */
     pm_kind_t pm_type;       /* which meter IC */
     int pm_uart_tx;          /* BL0942 UART TX (PM_BL0942) */
     int pm_uart_rx;          /* BL0942 UART RX (PM_BL0942) */
+    float pm_uref, pm_iref;  /* BL0942 voltage/current scaling, 0 = reference-design default */
     int pm_i2c_sda;          /* ADE7953 I2C SDA (PM_ADE7953) */
     int pm_i2c_scl;          /* ADE7953 I2C SCL (PM_ADE7953) */
     int pm_i2c_irq;          /* ADE7953 IRQ (-1 = unused) */
