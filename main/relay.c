@@ -74,6 +74,11 @@ void relay_init(void)
     for (int ch = 0; ch < s_count; ch++) {
         mask |= (1ULL << s_gpio[ch]);
     }
+    /* Stock firmware leaves pad hold on the relay pin on some models (Minis,
+     * Plug US); a held pad ignores writes until power is removed. */
+    for (int ch = 0; ch < s_count; ch++) {
+        gpio_hold_dis(s_gpio[ch]);
+    }
     gpio_config_t cfg = {
         .pin_bit_mask = mask,
         .mode = GPIO_MODE_OUTPUT,

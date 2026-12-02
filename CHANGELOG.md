@@ -5,6 +5,19 @@ every version are on the [Releases page](https://github.com/hencou/shelly_gen4_m
 The Matter `SoftwareVersion` is bumped with every release so controllers offer
 the update over Matter OTA.
 
+## 1.7.2 — 2026-12-02
+
+- **New device types: Shelly 1PM Mini Gen4, EM Mini Gen4 and Plug US Gen4**,
+  with Web UI install zips for app codes Mini1PMG4, MiniEMG4 and PlugUSG4. Pins
+  and BL0942 scaling are community hardware measurements, not traced from the
+  stock images. Not yet tested with this firmware. The EM Mini zip uses that
+  model's smaller fs slot. The Plug US LED ring shows the status LED.
+- **BL0942 scaling per model.** The 1PM Gen4 now uses references measured on
+  that board instead of the reference-design defaults (those read about 9 % low
+  on voltage). Power and energy derive from the voltage and current references.
+- **Pad hold released.** Relay and LED pins are released from the pad hold that
+  stock firmware leaves on some models, so they respond after a Web UI install.
+
 ## 1.7.1 — 2026-12-01
 
 - **1L Gen4: SW2 input enabled.** The 1L profile now reads SW2 (GPIO3) as

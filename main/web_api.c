@@ -201,7 +201,7 @@ static esp_err_t api_hardware_get(httpd_req_t *req)
         }
     }
 
-    int btn_level = gpio_get_level(hw->switch_gpio);
+    int btn_level = hw->switch_gpio >= 0 ? gpio_get_level(hw->switch_gpio) : 0;
     int btn_active = g_bench_mode ? !btn_level : btn_level;
 
     int pcb_level = gpio_get_level(hw->button_gpio);
@@ -422,7 +422,7 @@ static esp_err_t api_srp_mode_post(httpd_req_t *req)
 
 static esp_err_t api_hw_config_get(httpd_req_t *req)
 {
-    char json[768];
+    char json[1024];
     int pos = 0;
     const hw_profile_t *cur = hw_profile();
 

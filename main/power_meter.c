@@ -13,6 +13,7 @@
  */
 
 #include "power_meter.h"
+#include "hw_config.h"
 
 #include <string.h>
 #include "esp_log.h"
@@ -39,6 +40,11 @@ static const char *TAG = "power_meter";
 #define BL0942_EREF   5347.484240f   /* cf_cnt -> kWh     */
 
 #define READ_INTERVAL_MS  2000
+
+/* Active scaling. A profile with measured voltage/current references derives
+ * power and energy from them with the BL0942 datasheet constants. */
+static float s_uref = BL0942_UREF, s_iref = BL0942_IREF;
+static float s_pref = BL0942_PREF, s_eref = BL0942_EREF;
 
 static power_meter_cb_t s_cb;
 static power_meter_reading_t s_last;
@@ -89,10 +95,10 @@ static bool decode_packet(const uint8_t *b, power_meter_reading_t *out)
     s_prev_cf = cf;
     s_prev_cf_valid = true;
 
-    out->voltage_v   = (float)v_rms / BL0942_UREF;
-    out->current_a   = (float)i_rms / BL0942_IREF;
-    out->power_w     = (float)watt  / BL0942_PREF;
-    out->energy_wh   = (float)(s_energy_counts / BL0942_EREF * 1000.0);
+    out->voltage_v   = (float)v_rms / s_uref;
+    out->current_a   = (float)i_rms / s_iref;
+    out->power_w     = (float)watt  / s_pref;
+    out->energy_wh   = (float)(s_energy_counts / s_eref * 1000.0);
     out->frequency_hz = freq ? (1000000.0f / (float)freq) : 0.0f;
     out->valid = true;
     return true;
@@ -133,6 +139,14 @@ esp_err_t power_meter_init(int uart_tx, int uart_rx, power_meter_cb_t cb)
 {
     s_cb = cb;
 
+    const hw_profile_t *hw = hw_profile();
+    if (hw->pm_uref > 0 && hw->pm_iref > 0) {
+        s_uref = hw->pm_uref;
+        s_iref = hw->pm_iref;
+        s_pref = s_uref * s_iref * 3537.0f / 305978.0f / 73989.0f;
+        s_eref = s_pref * 3600000.0f / 419430.4f;
+    }
+
     const uart_config_t cfg = {
         .baud_rate = BL0942_BAUD,
         .data_bits = UART_DATA_8_BITS,
@@ -150,6 +164,8 @@ esp_err_t power_meter_init(int uart_tx, int uart_rx, power_meter_cb_t cb)
     ESP_ERROR_CHECK(uart_param_config(BL0942_UART_PORT, &cfg));
     ESP_ERROR_CHECK(uart_set_pin(BL0942_UART_PORT, uart_tx, uart_rx,
                                  UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
+    /* The Plug US Gen4 gets no BL0942 reply without the RX pull-up. */
+    gpio_pullup_en(uart_rx);
 
     BaseType_t r = xTaskCreate(pm_task, "pm_task", 3072, NULL, 5, NULL);
     if (r != pdPASS) {

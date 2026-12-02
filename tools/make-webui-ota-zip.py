@@ -49,14 +49,22 @@ MODELS = {
     "i4-gen4":     "I4G4",
     "1l-gen4":     "S1LG4",
     "2l-gen4":     "S2LG4",
+    "1pm-mini-gen4": "Mini1PMG4",
+    "em-mini-gen4":  "MiniEMG4",
+    "plug-us-gen4":  "PlugUSG4",
 }
 PLATFORM     = "esp32c6"
 # Kept above any stock version; the device never refuses it as a downgrade.
 # The real firmware version is in the app and the zip filename, not here.
 MANIFEST_VER = "99.0.0"
-# Must match the stock partition layout (identical on all five models).
+# Must match the stock partition layout. All models share one layout except
+# the EM Mini Gen4, whose stock table has smaller slots (app_0 0x2F0000 at
+# 0x20000, fs_0 0xC0000 at 0x310000, app_1 at 0x3D0000); a larger fs part is
+# refused there with "New fs_0 overlaps with current app_1".
 NVS_SIZE = 0xC000
 FS_SIZE  = 0xE0000
+APP_MAX  = 0x300000
+SLOT_SIZES = {"em-mini-gen4": (0x2F0000, 0xC0000)}
 # No flash encryption on these units. Left true because that
 # is the correct value if a unit ever ships with encryption enabled.
 ENCRYPT  = True
@@ -70,6 +78,13 @@ def digest(path):
 def build_zip(project_dir, project_name, version, app_bin, fs_img, model, app_code):
     stem = f"shelly-gen4-matter-module-{model}-v{version}-ota"
     zip_out = os.path.join(project_dir, f"{stem}.zip")
+    app_max, fs_size = SLOT_SIZES.get(model, (APP_MAX, FS_SIZE))
+    if os.path.getsize(app_bin) > app_max:
+        sys.exit(f"{model}: app is {os.path.getsize(app_bin)} bytes, the stock app slot holds {app_max}")
+    fs_img = os.path.join(os.path.dirname(fs_img), f"fs-{fs_size:x}.img")
+    if not os.path.isfile(fs_img):
+        with open(fs_img, "wb") as f:
+            f.write(b"\xff" * fs_size)
     paths = {"app.bin": app_bin, "fs.img": fs_img}
 
     def part(member, **extra):
@@ -90,7 +105,7 @@ def build_zip(project_dir, project_name, version, app_bin, fs_img, model, app_co
             # updater writes the inactive slot itself.
             "nvs":     {"type": "nvs", "size": NVS_SIZE, "fill": 255, "ptn": "nvs"},
             "app":     part("app.bin", type="app", ptn="app_0", encrypt=ENCRYPT),
-            "fs":      part("fs.img", type="fs", ptn="fs_0", fs_size=FS_SIZE, encrypt=ENCRYPT),
+            "fs":      part("fs.img", type="fs", ptn="fs_0", fs_size=fs_size, encrypt=ENCRYPT),
         },
         "compatible": f"{app_code}*",
     }
@@ -108,7 +123,7 @@ def main():
     parser = argparse.ArgumentParser(description="Build Shelly Web UI OTA zips")
     parser.add_argument("project_dir", nargs="?", default=".")
     parser.add_argument("--model", choices=sorted(MODELS),
-                        help="build only this model (default: all four)")
+                        help="build only this model (default: all)")
     args = parser.parse_args()
 
     project_dir = os.path.abspath(args.project_dir)
@@ -126,8 +141,6 @@ def main():
     models = [args.model] if args.model else list(MODELS)
     with tempfile.TemporaryDirectory() as tmp:
         fs_img = os.path.join(tmp, "fs.img")
-        with open(fs_img, "wb") as f:
-            f.write(b"\xff" * FS_SIZE)
         for model in models:
             build_zip(project_dir, project_name, version, app_bin, fs_img,
                       model, MODELS[model])

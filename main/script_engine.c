@@ -795,7 +795,7 @@ static void script_engine_task(void *arg)
         if (hw->has_addon && hw->addon_digital_gpio >= 0) {
             s_digital_in = gpio_get_level(hw->addon_digital_gpio);
         }
-        s_sw_state = gpio_get_level(hw->switch_gpio);
+        s_sw_state = hw->switch_gpio >= 0 ? gpio_get_level(hw->switch_gpio) : 0;
     }
 }
 

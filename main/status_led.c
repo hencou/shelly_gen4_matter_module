@@ -12,17 +12,27 @@
 #include "hw_config.h"
 
 #include "driver/gpio.h"
+#include "driver/rmt_tx.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 static const char *TAG = "status_led";
 
 static bool s_enabled = false;
 static int  s_pin = -1;
 static bool s_active_high = true;
+
+/* WS2812 ring (Plug US Gen4): every LED shows the same colour as one status LED. */
+#define RING_MAX_LEDS  16
+#define RING_RES_HZ    10000000
+static int                  s_ring_n = 0;
+static rmt_channel_handle_t s_ring_chan;
+static rmt_encoder_handle_t s_ring_enc;
+static const uint8_t        RING_ON_GRB[3] = { 0x30, 0x30, 0x30 };   /* dim white */
 
 static status_led_pattern_t s_pattern = STATUS_LED_OFF;
 static esp_timer_handle_t   s_timer = NULL;
@@ -32,6 +42,19 @@ static int64_t              s_blip_end_us = 0;     /* pulse deadline (0 = inacti
 static inline void led_set_raw(bool on)
 {
     if (!s_enabled) return;
+    if (s_ring_n > 0) {
+        /* rmt_transmit reads px until the frame is out, so it must outlive
+         * this call and must not change while a frame is still sending. */
+        static uint8_t px[RING_MAX_LEDS * 3];
+        rmt_tx_wait_all_done(s_ring_chan, 10);
+        for (int i = 0; i < s_ring_n; i++) {
+            if (on) memcpy(&px[i * 3], RING_ON_GRB, 3);
+            else    memset(&px[i * 3], 0, 3);
+        }
+        const rmt_transmit_config_t tx = { .loop_count = 0 };
+        rmt_transmit(s_ring_chan, s_ring_enc, px, (size_t)s_ring_n * 3, &tx);
+        return;
+    }
     int level = (on == s_active_high) ? 1 : 0;
     gpio_set_level((gpio_num_t)s_pin, level);
 }
@@ -102,6 +125,35 @@ esp_err_t status_led_init(void)
         return ESP_OK;
     }
 
+    gpio_hold_dis((gpio_num_t)s_pin);   /* stock leaves pad hold on some LED pins */
+
+    int ring_n = hw_profile()->led_ws2812_count;
+    if (ring_n > 0) {
+        s_ring_n = ring_n > RING_MAX_LEDS ? RING_MAX_LEDS : ring_n;
+        const rmt_tx_channel_config_t ch = {
+            .gpio_num = s_pin,
+            .clk_src = RMT_CLK_SRC_DEFAULT,
+            .resolution_hz = RING_RES_HZ,
+            .mem_block_symbols = 48,
+            .trans_queue_depth = 4,
+        };
+        /* WS2812 timing at 10 MHz: 0 = 0.3/0.9 us, 1 = 0.9/0.3 us, GRB, MSB first.
+         * The line idles low between frames, which doubles as the reset code. */
+        const rmt_bytes_encoder_config_t enc = {
+            .bit0 = { .level0 = 1, .duration0 = 3, .level1 = 0, .duration1 = 9 },
+            .bit1 = { .level0 = 1, .duration0 = 9, .level1 = 0, .duration1 = 3 },
+            .flags.msb_first = 1,
+        };
+        esp_err_t rerr = rmt_new_tx_channel(&ch, &s_ring_chan);
+        if (rerr == ESP_OK) rerr = rmt_new_bytes_encoder(&enc, &s_ring_enc);
+        if (rerr == ESP_OK) rerr = rmt_enable(s_ring_chan);
+        if (rerr != ESP_OK) {
+            ESP_LOGE(TAG, "WS2812 ring on GPIO%d failed: %s", s_pin, esp_err_to_name(rerr));
+            s_ring_n = 0;
+            return rerr;
+        }
+    }
+
     gpio_config_t io = {
         .pin_bit_mask = (1ULL << s_pin),
         .mode         = GPIO_MODE_OUTPUT,
@@ -109,7 +161,7 @@ esp_err_t status_led_init(void)
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .intr_type    = GPIO_INTR_DISABLE,
     };
-    esp_err_t err = gpio_config(&io);
+    esp_err_t err = (s_ring_n > 0) ? ESP_OK : gpio_config(&io);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "gpio_config(%d) failed: %s", s_pin, esp_err_to_name(err));
         return err;
@@ -127,8 +179,12 @@ esp_err_t status_led_init(void)
 
     s_enabled = true;
     led_set_raw(false);
-    ESP_LOGI(TAG, "Status LED active on GPIO%d (active_%s)",
-             s_pin, s_active_high ? "high" : "low");
+    if (s_ring_n > 0) {
+        ESP_LOGI(TAG, "Status LED = %d x WS2812 ring on GPIO%d", s_ring_n, s_pin);
+    } else {
+        ESP_LOGI(TAG, "Status LED active on GPIO%d (active_%s)",
+                 s_pin, s_active_high ? "high" : "low");
+    }
     return ESP_OK;
 }
 

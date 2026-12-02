@@ -262,7 +262,7 @@ void button_driver_init(button_cb_t cb)
     /* INPUT_PUSHBUTTON: wall-switch input, active-high in production
      * (optocoupler 230V), active-low in BENCH_MODE (internal pull-up). */
     s_state[INPUT_PUSHBUTTON].gpio       = switch_gpio;
-    s_state[INPUT_PUSHBUTTON].enabled    = true;
+    s_state[INPUT_PUSHBUTTON].enabled    = (switch_gpio >= 0);
     s_state[INPUT_PUSHBUTTON].active_low = (g_bench_mode != 0);
 
     /* INPUT_TOUCH: Add-on digital input terminal. The pin differs per model
@@ -295,15 +295,19 @@ void button_driver_init(button_cb_t cb)
     ESP_LOGI(TAG, "BD-STEP-1: gpio_config pushbutton GPIO%d bench=%d (active_low=%d)",
              switch_gpio, g_bench_mode, s_state[INPUT_PUSHBUTTON].active_low);
 
-    gpio_config_t pushbutton_cfg = {
-        .pin_bit_mask = (1ULL << switch_gpio),
-        .mode         = GPIO_MODE_INPUT,
-        .pull_up_en   = g_bench_mode ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE,
-        .pull_down_en = GPIO_PULLDOWN_DISABLE,
-        .intr_type    = GPIO_INTR_ANYEDGE,
-    };
-    gpio_config(&pushbutton_cfg);
-    ESP_LOGI(TAG, "BD-STEP-2: gpio_config pushbutton done");
+    if (switch_gpio >= 0) {
+        gpio_config_t pushbutton_cfg = {
+            .pin_bit_mask = (1ULL << switch_gpio),
+            .mode         = GPIO_MODE_INPUT,
+            .pull_up_en   = g_bench_mode ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE,
+            .pull_down_en = GPIO_PULLDOWN_DISABLE,
+            .intr_type    = GPIO_INTR_ANYEDGE,
+        };
+        gpio_config(&pushbutton_cfg);
+        ESP_LOGI(TAG, "BD-STEP-2: gpio_config pushbutton done");
+    } else {
+        ESP_LOGI(TAG, "BD-STEP-2: no wall-switch input on this model");
+    }
 
     if (touch_on) {
         /* Add-on digital in: internal pull-up so the pin idles HIGH when
@@ -352,9 +356,11 @@ void button_driver_init(button_cb_t cb)
     esp_err_t isr_svc_err = gpio_install_isr_service(0);
     ESP_LOGI(TAG, "BD-STEP-4: gpio_install_isr_service -> %d (0=OK)", isr_svc_err);
 
-    gpio_isr_handler_add(switch_gpio, btn_isr,
-                         (void *)(uintptr_t)INPUT_PUSHBUTTON);
-    ESP_LOGI(TAG, "BD-STEP-5a: isr_handler_add pushbutton (GPIO%d) done", switch_gpio);
+    if (switch_gpio >= 0) {
+        gpio_isr_handler_add(switch_gpio, btn_isr,
+                             (void *)(uintptr_t)INPUT_PUSHBUTTON);
+        ESP_LOGI(TAG, "BD-STEP-5a: isr_handler_add pushbutton (GPIO%d) done", switch_gpio);
+    }
 
     if (touch_on) {
         gpio_isr_handler_add(touch_gpio, btn_isr,
