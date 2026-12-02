@@ -12,7 +12,7 @@ Replacement firmware that turns a **Shelly 1 Gen4**, **Shelly 1 Mini Gen4**,
 required. Works with **Home Assistant**, **Apple Home**, **Google Home** and any
 other Matter 1.6 controller with a Thread border router.
 
-**One firmware image for all five models** — pick the model on the built-in
+**One firmware image for all seven models** — pick the model on the built-in
 management page, no separate downloads.
 
 **Highlights**
@@ -86,7 +86,7 @@ types from the management dashboard, without reflashing or re-commissioning:
 
 ## Target hardware
 
-One firmware image supports five Gen4 models (all ESP32-C6, 8 MB flash). Select
+One firmware image supports seven Gen4 models (all ESP32-C6, 8 MB flash). Select
 the model on the management dashboard (**Hardware → Device Type**); the choice is
 stored in NVS and applied on the next boot. The correct GPIO mapping is then used
 for the relay(s), wall-switch input(s), onboard button and status LED.
