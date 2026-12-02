@@ -43,9 +43,13 @@ static inline void led_set_raw(bool on)
 {
     if (!s_enabled) return;
     if (s_ring_n > 0) {
-        uint8_t px[RING_MAX_LEDS * 3] = { 0 };
-        if (on) {
-            for (int i = 0; i < s_ring_n; i++) memcpy(&px[i * 3], RING_ON_GRB, 3);
+        /* rmt_transmit reads px until the frame is out, so it must outlive
+         * this call and must not change while a frame is still sending. */
+        static uint8_t px[RING_MAX_LEDS * 3];
+        rmt_tx_wait_all_done(s_ring_chan, 10);
+        for (int i = 0; i < s_ring_n; i++) {
+            if (on) memcpy(&px[i * 3], RING_ON_GRB, 3);
+            else    memset(&px[i * 3], 0, 3);
         }
         const rmt_transmit_config_t tx = { .loop_count = 0 };
         rmt_transmit(s_ring_chan, s_ring_enc, px, (size_t)s_ring_n * 3, &tx);
