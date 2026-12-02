@@ -307,6 +307,23 @@ static esp_err_t flash_src_read(void *ctx, size_t off, uint8_t *dst, size_t len)
     return esp_partition_read(s->part, s->base + off, dst, len);
 }
 
+/* True when the stock partition table puts `app` at the offset it has in the
+ * running table. Otherwise the stock loader would boot a slot the app was not
+ * written to (e.g. an EM Mini flashed over UART with the standard layout). */
+static bool stock_pt_matches(const uint8_t *pt, size_t len, const esp_partition_t *app)
+{
+    for (size_t off = 0; off + 32 <= len; off += 32) {
+        const uint8_t *e = pt + off;
+        if (e[0] != 0xAA || e[1] != 0x50) break;
+        char label[17] = { 0 };
+        memcpy(label, e + 12, 16);
+        if (strcmp(label, app->label) != 0) continue;
+        uint32_t addr = e[4] | (e[5] << 8) | (e[6] << 16) | ((uint32_t)e[7] << 24);
+        return addr == app->address;
+    }
+    return false;
+}
+
 static void fail(httpd_req_t *req, const char *msg)
 {
     ESP_LOGE(TAG, "return-to-stock failed: %s", msg);
@@ -435,6 +452,8 @@ esp_err_t stock_restore_handle_upload(httpd_req_t *req)
         const esp_partition_t *ota = esp_partition_find_first(
             ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_OTA, NULL);
         if (!ota || ota_len > ota->size) RESTORE_FAIL("otadata partition mismatch");
+        if (pt_buf && !stock_pt_matches(pt_buf, pt_len, app_part))
+            RESTORE_FAIL("stock partition layout differs from the installed one — restore your full UART backup instead");
 
         /* The stock boot state hard-codes app_1, but the stock app went to
          * whichever slot was inactive. Patch the SH0S entries in RAM so a single
