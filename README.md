@@ -6,14 +6,30 @@
 ![Thread](https://img.shields.io/badge/Thread-OpenThread-green)
 ![ESP32-C6](https://img.shields.io/badge/ESP32--C6-ESP--IDF%206.0-orange)
 
-Replacement firmware that turns a **Shelly 1 Gen4**, **Shelly 1 Mini Gen4**,
-**Shelly 1PM Gen4**, **Shelly 2PM Gen4**, **Shelly i4 Gen4** or **Shelly 1L/2L Gen4** (all ESP32-C6) into a native
+Replacement firmware that turns a **Shelly 1 Gen4**, **1 Mini Gen4**,
+**1PM Gen4**, **1PM Mini Gen4**, **2PM Gen4**, **i4 Gen4**, **1L/2L Gen4**,
+**EM Mini Gen4** or **Plug US Gen4** (all ESP32-C6) into a native
 **Matter over Thread** device: no Shelly app, no cloud account, no WiFi
 required. Works with **Home Assistant**, **Apple Home**, **Google Home** and any
 other Matter 1.6 controller with a Thread border router.
 
-**One firmware image for all seven models** — pick the model on the built-in
+**One firmware image for all ten models** — pick the model on the built-in
 management page, no separate downloads.
+
+**Why this firmware**
+
+- **Switch a lamp without Home Assistant or WiFi.** Put the module behind a
+  wall switch or in the ceiling fixture and bind it to the lamp with a Matter
+  binding (unicast or group). The switch then commands the lamp directly over
+  Thread. It keeps working when Home Assistant, the controller or WiFi is down;
+  only the Thread mesh is needed. See
+  [Unicast binding reachability](#unicast-binding-reachability).
+- **One module, several devices.** Next to the relay or switch, the same module
+  can measure temperature or detect motion and presence through the Shelly Plus
+  Add-on (1, 1PM, 2PM and i4 Gen4), each as its own Matter endpoint. Lua scripts can tie them together
+  locally, e.g. "presence → light on".
+- **Plain Matter, any ecosystem.** Not tied to one controller, and every mains
+  powered module is a Thread router that strengthens your mesh.
 
 **Highlights**
 
@@ -27,14 +43,16 @@ management page, no separate downloads.
   chosen at runtime.
 - **Lua 5.4 scripting** — per-endpoint button/relay/sensor logic, editable in
   the browser, stored on the module.
-- **Power metering** — BL0942 (1PM) and dual-channel ADE7953 (2PM) exposed as
-  Matter Electrical Power Measurement endpoints.
+- **Power metering** — BL0942 (1PM, 1PM Mini, EM Mini, Plug US) and
+  dual-channel ADE7953 (2PM) exposed as Matter Electrical Power Measurement
+  endpoints.
 - **Shelly Plus Add-on support** — turn a relay module into a multi-sensor:
   DS18B20 temperature, a touch sensor (TTP223) or presence radar (HLK-LD2410S)
   on the digital input, and a 0–10 V analog input, each as its own Matter
   endpoint. See [Shelly Plus Add-on](#shelly-plus-add-on).
 - **Matter bindings, unicast and group (multicast)** — control lights directly
-  from the wall switch, controller-independent.
+  from the wall switch, without Home Assistant, the controller or WiFi in the
+  path.
 - **Management dashboard reachable over Thread** (IPv6) — scripts, hardware,
   diagnostics, log, backup/restore. WiFi can be switched on for 10 minutes or
   permanently next to Thread when you prefer it.
@@ -147,7 +165,7 @@ Notes:
 - **Warning:** selecting the wrong model drives the wrong GPIOs. Pick the model
   that matches your physical hardware.
 - The **Shelly Plus Add-on** (DS18B20 + touch + analog occupancy) is available on
-  the 1 Gen4, 1PM Gen4 and 2PM Gen4.
+  the 1 Gen4, 1PM Gen4, 2PM Gen4 and i4 Gen4.
 - On the **1PM Gen4** the BL0942 reports voltage, current, active power,
   accumulated energy and line frequency via a Matter **Electrical Power
   Measurement** endpoint, and on the dashboard Hardware tab.
