@@ -649,8 +649,27 @@ function run()
 end
 ```
 
-To tell the directions apart, send `endpoint.event(evt, 2)` for
-`contact_open`: closing is then *Single Press* and opening *Double Press*.
+Every flip then toggles the same automation. To switch a lamp **on and off by
+rocker position**, send opening as a double press:
+
+```lua
+local my_input = 0                -- SW
+
+function run()
+  local evt = input.button_event()
+  if evt == nil or input.button_id() ~= my_input then return end
+  if evt == "contact_open" then
+    endpoint.event(evt, 2)        -- opening: Double Press
+  else
+    endpoint.event(evt)           -- closing: Single Press
+  end
+end
+```
+
+In Apple Home set *Single Press* → on and *Double Press* → off; if the rocker is
+wired the other way round, swap the two automations. The double press is sent
+right away, without waiting for a second click.
+
 Only `contact_closed` / `contact_open` are used on this slot; the other button
 events are ignored, so a rocker left closed never reads as a long press.
 
