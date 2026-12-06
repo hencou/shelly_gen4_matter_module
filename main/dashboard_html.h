@@ -217,6 +217,7 @@ static const char MGMT_HTML[] =
 "<option value=10>Electrical Power Measurement (server)</option>"
 "<option value=11>Generic Switch, push button (Switch server + OnOff client)</option>"
 "<option value=12>Generic Switch, latching (Switch server + OnOff client)</option>"
+"<option value=13>Generic Switch, rocker as push button (Apple Home)</option>"
 "</select>"
 
 "<label>Trigger</label>"

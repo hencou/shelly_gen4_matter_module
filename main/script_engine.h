@@ -39,6 +39,7 @@ typedef enum {
     SLOT_TYPE_POWER,              /* ElectricalPowerMeasurement Server — power/voltage/current set from Lua */
     SLOT_TYPE_GENERIC_SWITCH,     /* Switch Server (momentary) + OnOff/Level/Color Client — button events from Lua */
     SLOT_TYPE_GENERIC_SWITCH_LATCHING, /* Switch Server (latching) + OnOff/Level/Color Client */
+    SLOT_TYPE_GENERIC_SWITCH_ROCKER,   /* Switch Server (momentary), each rocker flip is one press */
 } script_slot_type_t;
 
 /* Script execution trigger */

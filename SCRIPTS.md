@@ -623,12 +623,36 @@ Switch events:
 
 `count` overrides the number of presses for `short_press`/`double_press`
 (maximum 2). On a **latching** slot only `contact_closed` / `contact_open` are
-used; they send SwitchLatched with position 1 / 0. Events that do not apply to
+used; they send SwitchLatched with position 1 / 0. On a **rocker** slot they are
+also the only events used, and each sends one press (see
+[Rocker switch in Apple Home](#rocker-switch-in-apple-home)). Events that do not apply to
 the slot kind (e.g. `contact_closed` on a push-button slot) are ignored and
 return `false`, so a script can pass every event through.
 
 A single press is reported after the double-press window (400 ms), as with the
 other button events.
+
+### Rocker switch in Apple Home
+
+Apple Home supports only momentary Generic Switches and shows a **latching**
+slot as *Not Supported*. For a wall rocker use the **Generic Switch, rocker as
+push button** slot (trigger: *On button event*): each flip is reported as one
+press, so Apple Home's *Single Press* fires on every flip.
+
+```lua
+local my_input = 0                -- SW
+
+function run()
+  local evt = input.button_event()
+  if evt == nil or input.button_id() ~= my_input then return end
+  endpoint.event(evt)             -- one press per flip
+end
+```
+
+To tell the directions apart, send `endpoint.event(evt, 2)` for
+`contact_open`: closing is then *Single Press* and opening *Double Press*.
+Only `contact_closed` / `contact_open` are used on this slot; the other button
+events are ignored, so a rocker left closed never reads as a long press.
 
 ---
 

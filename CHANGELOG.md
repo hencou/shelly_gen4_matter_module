@@ -5,6 +5,13 @@ every version are on the [Releases page](https://github.com/hencou/shelly_gen4_m
 The Matter `SoftwareVersion` is bumped with every release so controllers offer
 the update over Matter OTA.
 
+## Unreleased
+
+- **Generic Switch, rocker as push button** (slot type 13): a wall rocker
+  reported as a momentary Generic Switch, one press per flip, so it works in
+  Apple Home, which does not support the latching slot. See
+  [SCRIPTS.md](SCRIPTS.md#rocker-switch-in-apple-home).
+
 ## 1.7.3 — 2026-12-06
 
 - **Device type detected from the factory model.** When no device type is
