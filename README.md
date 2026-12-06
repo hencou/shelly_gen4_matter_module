@@ -104,10 +104,13 @@ types from the management dashboard, without reflashing or re-commissioning:
 
 ## Target hardware
 
-One firmware image supports ten Gen4 models (all ESP32-C6, 8 MB flash). Select
-the model on the management dashboard (**Hardware → Device Type**); the choice is
-stored in NVS and applied on the next boot. The correct GPIO mapping is then used
-for the relay(s), wall-switch input(s), onboard button and status LED.
+One firmware image supports ten Gen4 models (all ESP32-C6, 8 MB flash). The
+firmware picks the model from the factory model ID in the module's `shelly`
+partition, which neither flashing nor a factory reset erases. When that ID is
+missing or unknown it uses the Shelly 1 Gen4 profile. You can override the model
+on the management dashboard (**Hardware → Device Type**); the choice is stored in
+NVS and applied on the next boot. The correct GPIO mapping is then used for the
+relay(s), wall-switch input(s), onboard button and status LED.
 
 | Model | Relay | Switch | Button | Status LED | Add-on (Digital IN) | Power meter | Board NTC |
 |---|---|---|---|---|---|---|---|
@@ -251,7 +254,8 @@ stock updater installs an unsigned package only when its manifest name is the
 module's own Shelly app code (`S1G4`, `Mini1G4`, `S1PMG4`, `S2PMG4`, `I4G4`). A package
 for another model fails with `Signature verification of manifest for S1G4
 failed`. Verified on a Shelly 1 Gen4 running stock 2.0.1. After the install,
-select the model under **Hardware → Device Type** on the management dashboard.
+check the model under **Hardware → Device Type** on the management dashboard; it
+is detected from the factory model ID.
 
 - Upload it through the stock Shelly device page:
 (**Settings → Firmware**, "install from file"):
@@ -464,6 +468,10 @@ Add-on inputs never trigger a reset; the status LED starts blinking fast when
 the reset is accepted). Both wipe:
 - All NVS data (WiFi credentials, script configurations, bench mode)
 - All Matter fabrics and commissioning data (NVS namespaces)
+
+The selected device type is wiped too, so after the reset the model is detected
+again from the factory model ID (Shelly 1 Gen4 if that ID is missing or unknown).
+A wrongly selected type is therefore cleared by a factory reset.
 
 After factory reset the module reboots into BLE commissioning mode (step 2).
 

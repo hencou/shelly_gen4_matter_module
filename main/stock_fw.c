@@ -19,17 +19,28 @@ static const char *TAG = "stock_fw";
  * Matter credentials too, so only read the small head we need for the model. */
 #define SHELLY_HEAD_LEN 3072
 
-/* Model (device label) -> Shelly update app code. The model strings come from
- * the per-model pin tables inside the stock images themselves; every app code
- * below is confirmed to resolve on updates.shelly.cloud. The Mini images carry
- * no model string, so a Mini is recognised through the hardware profile. */
-static const struct { const char *model; const char *app; } MODEL_APP[] = {
-    { "S4SW-001X16EU", "S1G4"   },   /* Shelly 1 Gen4 */
-    { "S4SW-001P16EU", "S1PMG4" },   /* Shelly 1PM Gen4 */
-    { "S4SW-002P16EU", "S2PMG4" },   /* Shelly 2PM Gen4 */
-    { "S4SN-0A24X",    "I4G4"   },   /* Shelly i4 Gen4 */
-    { "S4SN-0D24X",    "I4G4"   },   /* Shelly i4 DC Gen4 */
-    { "S4SN-2A24X",    "I4G4"   },   /* Shelly i4 Mini Gen4 */
+/* Factory model (device label) -> Shelly update app code and hardware profile.
+ * The standard-size model strings come from the per-model pin tables inside the
+ * stock images; the Mini, Plug, 1L and 2L strings are the model IDs Shelly
+ * reports in Shelly.GetDeviceInfo. Every app code below is confirmed to resolve
+ * on updates.shelly.cloud. */
+static const struct {
+    const char *model;
+    const char *app;
+    hw_device_type_t type;
+} MODEL_APP[] = {
+    { "S4SW-001X16EU",   "S1G4",      HW_1_GEN4        },   /* Shelly 1 Gen4 */
+    { "S4SW-001X8EU",    "Mini1G4",   HW_1_MINI_GEN4   },   /* Shelly 1 Mini Gen4 */
+    { "S4SW-001P16EU",   "S1PMG4",    HW_1PM_GEN4      },   /* Shelly 1PM Gen4 */
+    { "S4SW-001P8EU",    "Mini1PMG4", HW_1PM_MINI_GEN4 },   /* Shelly 1PM Mini Gen4 */
+    { "S4SW-002P16EU",   "S2PMG4",    HW_2PM_GEN4      },   /* Shelly 2PM Gen4 */
+    { "S4SN-0A24X",      "I4G4",      HW_I4_GEN4       },   /* Shelly i4 Gen4 */
+    { "S4SN-0D24X",      "I4G4",      HW_I4_GEN4       },   /* Shelly i4 DC Gen4 */
+    { "S4SN-2A24X",      "I4G4",      HW_I4_GEN4       },   /* Shelly i4 Mini Gen4 */
+    { "S4SW-0A1X1EUL",   "S1LG4",     HW_1L_GEN4       },   /* Shelly 1L Gen4 */
+    { "S4SW-0A2X4EUL",   "S2LG4",     HW_2L_GEN4       },   /* Shelly 2L Gen4 */
+    { "S4EM-001PXCEU16", "MiniEMG4",  HW_EM_MINI_GEN4  },   /* Shelly EM Mini Gen4 */
+    { "S4PL-00116US",    "PlugUSG4",  HW_PLUG_US_GEN4  },   /* Shelly Plug US Gen4 */
 };
 
 /* Fallback when the factory model is unknown: the app code for the device type
@@ -56,6 +67,18 @@ const char *stock_fw_app_for_model(const char *model)
         if (strcmp(model, MODEL_APP[i].model) == 0) return MODEL_APP[i].app;
     }
     return NULL;
+}
+
+bool stock_fw_type_for_model(const char *model, hw_device_type_t *out)
+{
+    if (!model || !model[0] || !out) return false;
+    for (size_t i = 0; i < sizeof(MODEL_APP) / sizeof(MODEL_APP[0]); i++) {
+        if (strcmp(model, MODEL_APP[i].model) == 0) {
+            *out = MODEL_APP[i].type;
+            return true;
+        }
+    }
+    return false;
 }
 
 esp_err_t stock_fw_read_model(char *out, size_t len)
@@ -146,8 +169,7 @@ esp_err_t stock_fw_info_get(httpd_req_t *req)
 
     const char *app = stock_fw_app_for_model(model);
     if (!app) {
-        /* Unknown model (e.g. a Mini, whose stock image carries no model
-         * string): fall back to the selected device type. */
+        /* Unknown model: fall back to the selected device type. */
         hw_device_type_t t = hw_profile()->type;
         if ((int)t >= 0 && (int)t < HW_TYPE_COUNT) app = APP_FOR_HW_TYPE[t];
     }

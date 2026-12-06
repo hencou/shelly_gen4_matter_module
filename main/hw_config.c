@@ -43,6 +43,7 @@
 
 #include "esp_log.h"
 #include "nvs.h"
+#include "stock_fw.h"
 
 static const char *TAG = "hw_config";
 static const char *NVS_NS  = "hw";
@@ -191,13 +192,28 @@ const hw_profile_t *hw_profile_for(hw_device_type_t type)
 
 void hw_config_init(void)
 {
-    uint8_t v = HW_1_GEN4;
+    uint8_t v = HW_TYPE_COUNT;
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
         nvs_get_u8(h, NVS_KEY, &v);
         nvs_close(h);
     }
-    if (v >= HW_TYPE_COUNT) v = HW_1_GEN4;
+    if (v >= HW_TYPE_COUNT) {
+        /* Nothing selected (fresh install or factory reset): take the model
+         * from the factory partition, which a factory reset never erases. */
+        char model[48];
+        hw_device_type_t t;
+        if (stock_fw_read_model(model, sizeof(model)) == ESP_OK &&
+            stock_fw_type_for_model(model, &t)) {
+            v = (uint8_t)t;
+            ESP_LOGI(TAG, "no device type stored, factory model %s -> %s",
+                     model, s_profiles[v].name);
+        } else {
+            v = HW_1_GEN4;
+            ESP_LOGW(TAG, "no device type stored and factory model unknown, using %s",
+                     s_profiles[v].name);
+        }
+    }
     s_active = &s_profiles[v];
     ESP_LOGI(TAG, "device type = %d (%s): relay=GPIO%d switch=GPIO%d button=GPIO%d led=GPIO%d addon=%d pm=%d ntc=GPIO%d",
              s_active->type, s_active->name, s_active->relay_gpio, s_active->switch_gpio,
