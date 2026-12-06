@@ -62,6 +62,7 @@ extern "C" {
 #include <platform/PlatformManager.h>
 #include <platform/ThreadStackManager.h>
 #include <platform/ConnectivityManager.h>
+#include <platform/ESP32/ConfigurationManagerImpl.h>
 #if CONFIG_ENABLE_CHIPOBLE
 #include <platform/internal/BLEManager.h>
 #endif
@@ -2459,8 +2460,111 @@ static void thread_recover_full_device_mode(void)
 }
 #endif
 
+/* Basic Information ConfigurationVersion tells controllers that the endpoint
+ * layout changed, e.g. after a slot type change, so they read it again. The
+ * ESP32 port reports a fixed 1 and cannot store a new value, so this subclass
+ * keeps it in NVS. config_version_init() raises it at boot when the layout
+ * differs from the previous boot. */
+#define CFGVER_NVS_NS      "matter_cfg"
+#define CFGVER_NVS_KEY     "cfg_ver"
+#define CFGVER_NVS_KEY_LAY "layout"
+
+static uint32_t s_config_version = 1;
+
+class ShellyConfigurationManager : public chip::DeviceLayer::ConfigurationManagerImpl {
+public:
+    CHIP_ERROR GetConfigurationVersion(uint32_t &version) override
+    {
+        version = s_config_version;
+        return CHIP_NO_ERROR;
+    }
+
+    CHIP_ERROR StoreConfigurationVersion(uint32_t version) override
+    {
+        nvs_handle_t h;
+        if (nvs_open(CFGVER_NVS_NS, NVS_READWRITE, &h) != ESP_OK) return CHIP_ERROR_PERSISTED_STORAGE_FAILED;
+        esp_err_t err = nvs_set_u32(h, CFGVER_NVS_KEY, version);
+        if (err == ESP_OK) err = nvs_commit(h);
+        nvs_close(h);
+        if (err != ESP_OK) return CHIP_ERROR_PERSISTED_STORAGE_FAILED;
+        s_config_version = version;
+        return CHIP_NO_ERROR;
+    }
+};
+
+static ShellyConfigurationManager s_config_mgr;
+
+static uint32_t fnv1a_u32(uint32_t h, uint32_t v)
+{
+    for (int i = 0; i < 4; i++) {
+        h ^= (v >> (8 * i)) & 0xFF;
+        h *= 16777619u;
+    }
+    return h;
+}
+
+/* Hash of the endpoint layout a controller caches: endpoints, device types,
+ * clusters, attributes, events and commands. A feature change shows up here
+ * through the attributes and events it adds or removes. */
+static uint32_t layout_hash(node_t *node)
+{
+    uint32_t h = 2166136261u;
+    for (endpoint_t *ep = endpoint::get_first(node); ep; ep = endpoint::get_next(ep)) {
+        h = fnv1a_u32(h, endpoint::get_id(ep));
+        size_t n = endpoint::get_device_type_count(ep);
+        for (size_t i = 0; i < n; i++) {
+            uint32_t dt_id;
+            uint8_t dt_ver;
+            if (endpoint::get_device_type_at_index(ep, i, dt_id, dt_ver) == ESP_OK) {
+                h = fnv1a_u32(h, dt_id);
+                h = fnv1a_u32(h, dt_ver);
+            }
+        }
+        for (cluster_t *cl = cluster::get_first(ep); cl; cl = cluster::get_next(cl)) {
+            h = fnv1a_u32(h, cluster::get_id(cl));
+            h = fnv1a_u32(h, cluster::get_flags(cl));
+            for (attribute_t *a = attribute::get_first(cl); a; a = attribute::get_next(a))
+                h = fnv1a_u32(h, attribute::get_id(a));
+            for (esp_matter::event_t *e = esp_matter::event::get_first(cl); e; e = esp_matter::event::get_next(e))
+                h = fnv1a_u32(h, esp_matter::event::get_id(e));
+            for (command_t *c = command::get_first(cl); c; c = command::get_next(c))
+                h = fnv1a_u32(h, command::get_id(c));
+        }
+    }
+    return h;
+}
+
+static void config_version_init(node_t *node)
+{
+    uint32_t hash = layout_hash(node);
+    nvs_handle_t h;
+    if (nvs_open(CFGVER_NVS_NS, NVS_READWRITE, &h) != ESP_OK) {
+        ESP_LOGW(TAG, "ConfigurationVersion: NVS unavailable, reporting %" PRIu32, s_config_version);
+        return;
+    }
+    uint32_t version = 1, stored = 0;
+    if (nvs_get_u32(h, CFGVER_NVS_KEY, &version) != ESP_OK || version == 0) version = 1;
+    bool have_stored = (nvs_get_u32(h, CFGVER_NVS_KEY_LAY, &stored) == ESP_OK);
+    if (!have_stored || stored != hash) {
+        /* The first boot with this code only records the layout. */
+        if (have_stored && version < UINT32_MAX) {
+            version++;
+            ESP_LOGI(TAG, "Endpoint layout changed, ConfigurationVersion -> %" PRIu32, version);
+        }
+        nvs_set_u32(h, CFGVER_NVS_KEY, version);
+        nvs_set_u32(h, CFGVER_NVS_KEY_LAY, hash);
+        nvs_commit(h);
+    }
+    nvs_close(h);
+    s_config_version = version;
+    ESP_LOGI(TAG, "ConfigurationVersion = %" PRIu32 " (layout %08" PRIx32 ")", version, hash);
+}
+
 extern "C" esp_err_t matter_start(const script_slot_type_t *slot_types, uint8_t num_slots)
 {
+    /* Before esp_matter::start(), which initializes the configuration manager */
+    chip::DeviceLayer::SetConfigurationMgr(&s_config_mgr);
+
     /* Store slot types for later use by update functions */
     s_num_slots = (num_slots > SCRIPT_MAX_SLOTS) ? SCRIPT_MAX_SLOTS : num_slots;
     for (int i = 0; i < s_num_slots; i++) {
@@ -2543,6 +2647,8 @@ extern "C" esp_err_t matter_start(const script_slot_type_t *slot_types, uint8_t 
     };
     set_openthread_platform_config(&ot_cfg);
 #endif
+
+    config_version_init(node);
 
     /* Start the stack */
     esp_err_t err = esp_matter::start(NULL);

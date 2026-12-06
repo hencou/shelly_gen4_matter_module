@@ -5,6 +5,14 @@ every version are on the [Releases page](https://github.com/hencou/shelly_gen4_m
 The Matter `SoftwareVersion` is bumped with every release so controllers offer
 the update over Matter OTA.
 
+## Unreleased
+
+- **ConfigurationVersion follows the endpoint layout.** The firmware reported a
+  fixed `ConfigurationVersion` of 1. It now keeps it in NVS and raises it at
+  boot when endpoints, clusters, attributes, events or commands changed, e.g.
+  after a slot type change or a firmware update. Controllers use it to notice
+  that they need to read the device again.
+
 ## 1.7.3 — 2026-12-06
 
 - **Device type detected from the factory model.** When no device type is

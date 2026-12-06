@@ -318,7 +318,9 @@ the **Scripts** tab:
 3. Click **Reboot** on the Scripts page
 
 The new endpoints appear in Home Assistant by themselves; if not, re-interview
-the device (Matter integration → device → *Reconfigure*/interview).
+the device (Matter integration → device → *Reconfigure*/interview). When the
+endpoint layout changes, the firmware raises the Matter `ConfigurationVersion`
+at the next boot, which tells controllers to read the device again.
 
 See [SCRIPTS.md](SCRIPTS.md) for example scripts.
 
