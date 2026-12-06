@@ -71,8 +71,9 @@ typedef struct {
 } hw_profile_t;
 
 /* Load the active device type from NVS and select the matching profile.
- * Call once early in app_main, before any driver init. Falls back to
- * HW_1_GEN4 when nothing is stored or the stored value is invalid. */
+ * Call once early in app_main, before any driver init. When nothing valid is
+ * stored, the type follows the factory model in the `shelly` partition, and
+ * HW_1_GEN4 when that model is missing or unknown. */
 void hw_config_init(void);
 
 /* The active profile (valid after hw_config_init). */

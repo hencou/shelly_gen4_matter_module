@@ -5,6 +5,17 @@ every version are on the [Releases page](https://github.com/hencou/shelly_gen4_m
 The Matter `SoftwareVersion` is bumped with every release so controllers offer
 the update over Matter OTA.
 
+## 1.7.3 — 2026-12-06
+
+- **Device type detected from the factory model.** When no device type is
+  stored (after an install or a factory reset), the firmware reads the model ID
+  from the factory `shelly` partition and selects the matching profile. Before,
+  it always fell back to the Shelly 1 Gen4 profile. On a 1 Mini, 1PM Mini or EM
+  Mini that profile reads the wrong pin as button, so the PCB button (6x click,
+  30 s reset) stopped working after a factory reset. A type selected on the
+  dashboard still takes precedence and is still wiped by a factory reset. If the
+  model ID is missing or unknown, the Shelly 1 Gen4 profile is used as before.
+
 ## 1.7.2 — 2026-12-02
 
 - **New device types: Shelly 1PM Mini Gen4, EM Mini Gen4 and Plug US Gen4**,

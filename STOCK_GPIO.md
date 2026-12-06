@@ -112,15 +112,24 @@ Notes on individual findings:
 
 ## Model string → app code
 
-The stock images embed their own model strings, which is where the mapping in
-`main/stock_fw.c` comes from:
+The factory model ID in the `shelly` partition maps to an app code and a
+hardware profile in `main/stock_fw.c`. The standard-size strings come from the
+stock images themselves; the Mini images carry no model string, so the Mini,
+Plug, 1L and 2L IDs are the model IDs these devices report in
+`Shelly.GetDeviceInfo`:
 
-| Model string | App code |
-|---|---|
-| `S4SW-001X16EU` | `S1G4` |
-| `S4SW-001P16EU` | `S1PMG4` |
-| `S4SW-002P16EU` | `S2PMG4` |
-| `S4SN-0A24X` / `S4SN-0D24X` / `S4SN-2A24X` | `I4G4` |
+| Model string | App code | Device type |
+|---|---|---|
+| `S4SW-001X16EU` | `S1G4` | Shelly 1 Gen4 |
+| `S4SW-001X8EU` | `Mini1G4` | Shelly 1 Mini Gen4 |
+| `S4SW-001P16EU` | `S1PMG4` | Shelly 1PM Gen4 |
+| `S4SW-001P8EU` | `Mini1PMG4` | Shelly 1PM Mini Gen4 |
+| `S4SW-002P16EU` | `S2PMG4` | Shelly 2PM Gen4 |
+| `S4SN-0A24X` / `S4SN-0D24X` / `S4SN-2A24X` | `I4G4` | Shelly i4 Gen4 |
+| `S4SW-0A1X1EUL` | `S1LG4` | Shelly 1L Gen4 |
+| `S4SW-0A2X4EUL` | `S2LG4` | Shelly 2L Gen4 |
+| `S4EM-001PXCEU16` | `MiniEMG4` | Shelly EM Mini Gen4 |
+| `S4PL-00116US` | `PlugUSG4` | Shelly Plug US Gen4 |
 
-The Mini images carry no model string, so a Mini falls back to the app code for
-the device type selected on the management page (`Mini1G4`).
+Without a stored device type the firmware selects the profile from this table;
+an unknown model falls back to Shelly 1 Gen4.

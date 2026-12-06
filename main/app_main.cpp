@@ -281,7 +281,8 @@ extern "C" void app_main(void)
     ESP_ERROR_CHECK(esp_vfs_eventfd_register(&eventfd_config));
 
     /* Select the hardware profile (relay/switch/button/LED GPIOs + power
-     * meter) from NVS before any driver init. Default = Shelly 1 Gen4. */
+     * meter) from NVS before any driver init. Without a stored type it
+     * follows the factory model, else Shelly 1 Gen4. */
     hw_config_init();
 
     bench_mode_init();

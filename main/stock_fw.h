@@ -1,7 +1,10 @@
 #pragma once
 
+#include <stdbool.h>
+
 #include "esp_err.h"
 #include "esp_http_server.h"
+#include "hw_config.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -25,6 +28,9 @@ esp_err_t stock_fw_read_model(char *out, size_t len);
 
 /* Map a factory model to its Shelly update app code, or NULL if unknown. */
 const char *stock_fw_app_for_model(const char *model);
+
+/* Map a factory model to its hardware profile; false if unknown. */
+bool stock_fw_type_for_model(const char *model, hw_device_type_t *out);
 
 /* GET /api/stock-fw — returns {ok,model,app,version,url} or {ok:false,...}. */
 esp_err_t stock_fw_info_get(httpd_req_t *req);
