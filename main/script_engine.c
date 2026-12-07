@@ -481,7 +481,9 @@ static int l_endpoint_command(lua_State *L)
 
 /* endpoint.event(evt [, count]) — forward an input.button_event() name as
  * Switch-cluster events on a Generic Switch slot. Returns true when sent;
- * events that do not apply to the slot's switch kind return false. */
+ * events that do not apply to the slot's switch kind return false. On a rocker
+ * slot each contact_closed/contact_open is one press (or `count`, max 2); the
+ * press gestures are ignored, as a held rocker would read as a long press. */
 static int l_endpoint_event(lua_State *L)
 {
     int slot = s_cur_slot;
@@ -490,8 +492,9 @@ static int l_endpoint_event(lua_State *L)
     uint16_t ep = s_slots[slot].endpoint_id;
     script_slot_type_t type = s_slots[slot].cfg.type;
     bool latching = (type == SLOT_TYPE_GENERIC_SWITCH_LATCHING);
+    bool rocker = (type == SLOT_TYPE_GENERIC_SWITCH_ROCKER);
 
-    if (type != SLOT_TYPE_GENERIC_SWITCH && !latching) {
+    if (type != SLOT_TYPE_GENERIC_SWITCH && !latching && !rocker) {
         ESP_LOGW(TAG, "slot %d: endpoint.event needs a Generic Switch slot", slot);
         lua_pushboolean(L, false);
         return 1;
@@ -503,6 +506,13 @@ static int l_endpoint_event(lua_State *L)
         if (strcmp(evt, "contact_closed") == 0)      { kind = MATTER_SWITCH_LATCH; n = 1; }
         else if (strcmp(evt, "contact_open") == 0)   { kind = MATTER_SWITCH_LATCH; n = 0; }
         else { lua_pushboolean(L, false); return 1; }
+    } else if (rocker) {
+        if (strcmp(evt, "contact_closed") != 0 && strcmp(evt, "contact_open") != 0) {
+            lua_pushboolean(L, false);
+            return 1;
+        }
+        kind = MATTER_SWITCH_PRESS;
+        n = (count == 2) ? 2 : 1;
     } else if (strcmp(evt, "short_press") == 0 || strcmp(evt, "double_press") == 0) {
         kind = MATTER_SWITCH_PRESS;
         n = (count > 0) ? (uint8_t)count : (evt[0] == 'd' ? 2 : 1);

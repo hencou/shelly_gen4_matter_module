@@ -623,12 +623,55 @@ Switch events:
 
 `count` overrides the number of presses for `short_press`/`double_press`
 (maximum 2). On a **latching** slot only `contact_closed` / `contact_open` are
-used; they send SwitchLatched with position 1 / 0. Events that do not apply to
+used; they send SwitchLatched with position 1 / 0. On a **rocker** slot they are
+also the only events used, and each sends one press (see
+[Rocker switch in Apple Home](#rocker-switch-in-apple-home)). Events that do not apply to
 the slot kind (e.g. `contact_closed` on a push-button slot) are ignored and
 return `false`, so a script can pass every event through.
 
 A single press is reported after the double-press window (400 ms), as with the
 other button events.
+
+### Rocker switch in Apple Home
+
+Apple Home supports only momentary Generic Switches and shows a **latching**
+slot as *Not Supported*. For a wall rocker use the **Generic Switch, rocker as
+push button** slot (trigger: *On button event*): each flip is reported as one
+press, so Apple Home's *Single Press* fires on every flip.
+
+```lua
+local my_input = 0                -- SW
+
+function run()
+  local evt = input.button_event()
+  if evt == nil or input.button_id() ~= my_input then return end
+  endpoint.event(evt)             -- one press per flip
+end
+```
+
+Every flip then toggles the same automation. To switch a lamp **on and off by
+rocker position**, send opening as a double press:
+
+```lua
+local my_input = 0                -- SW
+
+function run()
+  local evt = input.button_event()
+  if evt == nil or input.button_id() ~= my_input then return end
+  if evt == "contact_open" then
+    endpoint.event(evt, 2)        -- opening: Double Press
+  else
+    endpoint.event(evt)           -- closing: Single Press
+  end
+end
+```
+
+In Apple Home set *Single Press* → on and *Double Press* → off; if the rocker is
+wired the other way round, swap the two automations. The double press is sent
+right away, without waiting for a second click.
+
+Only `contact_closed` / `contact_open` are used on this slot; the other button
+events are ignored, so a rocker left closed never reads as a long press.
 
 ---
 

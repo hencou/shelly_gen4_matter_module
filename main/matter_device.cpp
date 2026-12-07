@@ -2294,10 +2294,13 @@ static endpoint_t *create_endpoint_for_type(node_t *node, script_slot_type_t typ
         return ep;
     }
     case SLOT_TYPE_GENERIC_SWITCH:
-    case SLOT_TYPE_GENERIC_SWITCH_LATCHING: {
+    case SLOT_TYPE_GENERIC_SWITCH_LATCHING:
+    case SLOT_TYPE_GENERIC_SWITCH_ROCKER: {
         /* Generic Switch (Switch server) for button events to controllers, plus
          * the same OnOff/Level/Color clients + Binding as ONOFF_TOGGLE so the
-         * slot can also drive bound lights directly. */
+         * slot can also drive bound lights directly. ROCKER is a momentary
+         * switch like the push-button slot, as Apple Home does not support the
+         * latching one. */
         namespace swf = esp_matter::cluster::switch_cluster::feature;
         esp_matter::endpoint::generic_switch::config_t cfg;
         if (type == SLOT_TYPE_GENERIC_SWITCH_LATCHING) {
@@ -2407,6 +2410,7 @@ static const char *slot_type_name(script_slot_type_t type)
     case SLOT_TYPE_POWER:        return "Electrical Power Measurement";
     case SLOT_TYPE_GENERIC_SWITCH: return "Generic Switch (momentary) + OnOff client";
     case SLOT_TYPE_GENERIC_SWITCH_LATCHING: return "Generic Switch (latching) + OnOff client";
+    case SLOT_TYPE_GENERIC_SWITCH_ROCKER: return "Generic Switch (rocker as momentary) + OnOff client";
     default:                     return "Unknown";
     }
 }

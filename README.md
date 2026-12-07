@@ -92,7 +92,8 @@ types from the management dashboard, without reflashing or re-commissioning:
 | **Illuminance Sensor** | 0x0106 Light Sensor (server) | Lux value set from Lua |
 | **Contact Sensor** | 0x0015 Contact Sensor (server) | Boolean state set from Lua |
 | **Generic Switch, push button** | 0x000F Generic Switch (server) + OnOff/Level/Color client | Single/double/long press events from `endpoint.event()`, plus bindings via `endpoint.command()` |
-| **Generic Switch, latching** | 0x000F Generic Switch (server) + OnOff/Level/Color client | Fixed switch position (`SwitchLatched`) from `endpoint.event()` |
+| **Generic Switch, latching** | 0x000F Generic Switch (server) + OnOff/Level/Color client | Fixed switch position (`SwitchLatched`) from `endpoint.event()`. Not supported by Apple Home |
+| **Generic Switch, rocker as push button** | 0x000F Generic Switch (server, momentary) + OnOff/Level/Color client | A latching wall rocker reported as a push button: every flip is one press. Works in Apple Home; see [SCRIPTS.md](SCRIPTS.md#rocker-switch-in-apple-home) |
 | **Electrical Power Measurement** | 0x0510 Electrical Sensor (server) | Voltage/current/power/energy from the BL0942 (1PM) or ADE7953 (2PM), or set from Lua |
 
 ## Based on
