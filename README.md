@@ -2,7 +2,7 @@
 
 [![Latest release](https://img.shields.io/github/v/release/hencou/shelly_gen4_matter_module?label=release)](https://github.com/hencou/shelly_gen4_matter_module/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![Matter 1.6.1](https://img.shields.io/badge/Matter-1.6-blue)
+![Matter 1.6.1](https://img.shields.io/badge/Matter-1.6.1-blue)
 ![Thread](https://img.shields.io/badge/Thread-OpenThread-green)
 ![ESP32-C6](https://img.shields.io/badge/ESP32--C6-ESP--IDF%206.0-orange)
 
