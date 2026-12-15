@@ -5,6 +5,8 @@
 
 #include "web_api.h"
 #include "ota.h"
+#include "settings.h"
+#include "wifi_coex.h"
 #include "shelly_boot.h"
 #include "stock_restore.h"
 #include "stock_fw.h"
@@ -87,7 +89,7 @@ static esp_err_t form_get(httpd_req_t *req)
 static esp_err_t api_settings_get(httpd_req_t *req)
 {
     char ssid[33] = {0}, pass[65] = {0}, url[256] = {0};
-    bool have = ota_load_credentials(ssid, sizeof(ssid), pass, sizeof(pass),
+    bool have = settings_wifi_get(ssid, sizeof(ssid), pass, sizeof(pass),
                                      url, sizeof(url));
 #ifdef DEFAULT_WIFI_SSID
     if (!have) {
@@ -104,7 +106,7 @@ static esp_err_t api_settings_get(httpd_req_t *req)
     static char json[512];
     snprintf(json, sizeof(json),
         "{\"ssid\":\"%s\",\"pass\":\"%s\",\"url\":\"%s\",\"hostname\":\"%s\",\"version\":\"%s\"}",
-        ssid, pass, url, ota_hostname_get(),
+        ssid, pass, url, settings_hostname_get(),
         esp_app_get_description()->version);
     httpd_resp_set_type(req, "application/json");
     return httpd_resp_send(req, json, HTTPD_RESP_USE_STRLEN);
@@ -126,20 +128,22 @@ static const char *reset_reason_str(esp_reset_reason_t r)
     }
 }
 
-static void switch_state_str(int gpio, char *out, size_t len)
+/* Logical input state with the profile polarity, plus the raw pin level. */
+static void input_state_str(input_id_t id, char *out, size_t len)
 {
-    if (gpio < 0) {
+    int pressed = button_input_pressed(id);
+    if (pressed < 0) {
         snprintf(out, len, "N/A");
         return;
     }
-    int lvl = gpio_get_level(gpio);
-    snprintf(out, len, "%s (GPIO%d=%d)",
-             (g_bench_mode ? !lvl : lvl) ? "PRESSED" : "RELEASED", gpio, lvl);
+    int gpio = button_input_gpio(id);
+    snprintf(out, len, "%s (GPIO%d=%d)", pressed ? "PRESSED" : "RELEASED",
+             gpio, gpio_get_level(gpio));
 }
 
 static esp_err_t api_hardware_get(httpd_req_t *req)
 {
-    static char json[1792];
+    static char json[2048];
     int pos = 0;
 
     const esp_app_desc_t *app = esp_app_get_description();
@@ -202,23 +206,15 @@ static esp_err_t api_hardware_get(httpd_req_t *req)
         }
     }
 
-    int btn_level = hw->switch_gpio >= 0 ? gpio_get_level(hw->switch_gpio) : 0;
-    int btn_active = g_bench_mode ? !btn_level : btn_level;
-
-    int pcb_level = gpio_get_level(hw->button_gpio);
-    int pcb_active = !pcb_level;
-
-    const int dig_gpio = hw->addon_digital_gpio;
-    int dig_level = (hw->has_addon && dig_gpio >= 0) ? gpio_get_level(dig_gpio) : 0;
 
     char ana_str[32];
     char temp_str[64];
     if (!hw->has_addon) {
         snprintf(ana_str, sizeof(ana_str), "N/A (no Add-on)");
         snprintf(temp_str, sizeof(temp_str), "N/A (no Add-on)");
-    } else if (g_bench_mode) {
-        snprintf(ana_str, sizeof(ana_str), "N/A (bench mode)");
-        snprintf(temp_str, sizeof(temp_str), "N/A (bench mode)");
+    } else if (settings_uart_console_get()) {
+        snprintf(ana_str, sizeof(ana_str), "N/A (UART console)");
+        snprintf(temp_str, sizeof(temp_str), "N/A (UART console)");
     } else if (!sensors_own_uart0_pins()) {
         snprintf(ana_str, sizeof(ana_str), "N/A (UART0 console)");
         snprintf(temp_str, sizeof(temp_str), "N/A (UART0 console until reboot)");
@@ -244,9 +240,11 @@ static esp_err_t api_hardware_get(httpd_req_t *req)
     }
 
     char dig_str[40];
-    if (hw->has_addon && dig_gpio >= 0) {
+    if (button_input_pressed(INPUT_DIGITAL) >= 0) {
+        int dig_gpio = button_input_gpio(INPUT_DIGITAL);
         snprintf(dig_str, sizeof(dig_str), "%s (GPIO%d=%d)",
-                 dig_level ? "HIGH" : "LOW", dig_gpio, dig_level);
+                 button_input_pressed(INPUT_DIGITAL) ? "CLOSED" : "OPEN",
+                 dig_gpio, gpio_get_level(dig_gpio));
     } else {
         snprintf(dig_str, sizeof(dig_str), hw->has_addon ? "N/A (pin unknown on this model)" : "N/A (no Add-on)");
     }
@@ -294,14 +292,14 @@ static esp_err_t api_hardware_get(httpd_req_t *req)
         snprintf(relay_str, sizeof(relay_str), "%s", relay_get_ch(0) ? "ON" : "OFF");
     }
 
-    char switch2_str[40], switch3_str[40], switch4_str[40];
-    switch_state_str(hw->switch2_gpio, switch2_str, sizeof(switch2_str));
-    switch_state_str(hw->switch3_gpio, switch3_str, sizeof(switch3_str));
-    switch_state_str(hw->switch4_gpio, switch4_str, sizeof(switch4_str));
+    char sw_str[HW_MAX_SWITCHES][40], btn_str[40];
+    for (int i = 0; i < HW_MAX_SWITCHES; i++)
+        input_state_str((input_id_t)(INPUT_SW1 + i), sw_str[i], sizeof(sw_str[i]));
+    input_state_str(INPUT_BTN, btn_str, sizeof(btn_str));
 
     char wifi_temp_str[48];
-    int coex_left = ota_wifi_coex_seconds_left();
-    if (ota_wifi_mode_get() == OTA_WIFI_ALWAYS) {
+    int coex_left = wifi_coex_seconds_left();
+    if (wifi_coex_mode_get() == WIFI_COEX_ALWAYS) {
         snprintf(wifi_temp_str, sizeof(wifi_temp_str), "ALWAYS ON");
     } else if (coex_left > 0) {
         snprintf(wifi_temp_str, sizeof(wifi_temp_str), "ON (%d s left)", coex_left);
@@ -322,15 +320,16 @@ static esp_err_t api_hardware_get(httpd_req_t *req)
         "\"chip_temp\":\"%s\","
         "\"board_temp\":\"%s\","
         "\"reset_reason\":\"%s\","
-        "\"bench_mode\":\"%s\","
+        "\"uart_console\":\"%s\","
+        "\"sw_pullup\":\"%s\","
         "\"srp_mode\":\"%s\","
         "\"wifi_temp\":\"%s\","
         "\"keepalive_s\":%lu,"
-        "\"pushbutton\":\"%s (GPIO%d=%d)\","
-        "\"pcb_button\":\"%s (GPIO%d=%d)\","
-        "\"switch2\":\"%s\","
-        "\"switch3\":\"%s\","
-        "\"switch4\":\"%s\","
+        "\"sw1\":\"%s\","
+        "\"sw2\":\"%s\","
+        "\"sw3\":\"%s\","
+        "\"sw4\":\"%s\","
+        "\"btn\":\"%s\","
         "\"relay\":\"%s\","
         "\"digital_in\":\"%s\","
         "\"analog_in\":\"%s\","
@@ -347,15 +346,13 @@ static esp_err_t api_hardware_get(httpd_req_t *req)
         ctemp_str,
         btemp_str,
         rst,
-        g_bench_mode ? "ON" : "OFF",
-        ota_srp_mode_get() ? "ON" : "OFF",
+        settings_uart_console_get() ? "ON" : "OFF",
+        settings_sw_pullup_get() ? "ON" : "OFF",
+        settings_srp_get() ? "ON" : "OFF",
         wifi_temp_str,
         (unsigned long)matter_keepalive_interval_get(),
-        btn_active ? "PRESSED" : "RELEASED", hw->switch_gpio, btn_level,
-        pcb_active ? "PRESSED" : "RELEASED", hw->button_gpio, pcb_level,
-        switch2_str,
-        switch3_str,
-        switch4_str,
+        sw_str[0], sw_str[1], sw_str[2], sw_str[3],
+        btn_str,
         relay_str,
         dig_str,
         ana_str,
@@ -366,10 +363,19 @@ static esp_err_t api_hardware_get(httpd_req_t *req)
     return httpd_resp_send(req, json, pos);
 }
 
-static esp_err_t api_bench_mode_post(httpd_req_t *req)
+/* UART console and SW pull-up are read at boot, so toggling restarts. */
+static esp_err_t api_uart_console_post(httpd_req_t *req)
 {
-    int new_val = g_bench_mode ? 0 : 1;
-    ota_bench_mode_save(new_val);
+    settings_uart_console_set(!settings_uart_console_get());
+    httpd_resp_sendstr(req, "OK");
+    vTaskDelay(pdMS_TO_TICKS(500));
+    esp_restart();
+    return ESP_OK;
+}
+
+static esp_err_t api_sw_pullup_post(httpd_req_t *req)
+{
+    settings_sw_pullup_set(!settings_sw_pullup_get());
     httpd_resp_sendstr(req, "OK");
     vTaskDelay(pdMS_TO_TICKS(500));
     esp_restart();
@@ -419,8 +425,8 @@ static esp_err_t api_keepalive_post(httpd_req_t *req)
 
 static esp_err_t api_srp_mode_post(httpd_req_t *req)
 {
-    bool new_val = !ota_srp_mode_get();
-    ota_srp_mode_set(new_val);
+    bool new_val = !settings_srp_get();
+    settings_srp_set(new_val);
     httpd_resp_sendstr(req, "OK");
     vTaskDelay(pdMS_TO_TICKS(500));
     esp_restart();
@@ -440,7 +446,7 @@ static esp_err_t api_hw_config_get(httpd_req_t *req)
         pos += snprintf(json + pos, sizeof(json) - pos,
                         "%s{\"id\":%d,\"name\":\"%s\",\"pm\":%s,\"addon\":%s}",
                         i ? "," : "", i, p->name,
-                        p->has_pm ? "true" : "false",
+                        p->pm_type != PM_NONE ? "true" : "false",
                         p->has_addon ? "true" : "false");
     }
     pos += snprintf(json + pos, sizeof(json) - pos, "]}");
@@ -512,22 +518,22 @@ static esp_err_t api_wifi_coex_post(httpd_req_t *req)
     if (httpd_req_get_url_query_str(req, qs, sizeof(qs)) == ESP_OK)
         httpd_query_key_value(qs, "mode", mode, sizeof(mode));
 
-    ota_wifi_mode_t want;
+    wifi_coex_mode_t want;
     const char *msg;
     if (strcmp(mode, "off") == 0) {
-        want = OTA_WIFI_OFF;    msg = "WiFi off";
+        want = WIFI_COEX_OFF;    msg = "WiFi off";
     } else if (strcmp(mode, "always") == 0) {
-        want = OTA_WIFI_ALWAYS; msg = "WiFi always on next to Thread (kept after reboot)";
-    } else if (strcmp(mode, "temp") == 0 || ota_wifi_mode_get() == OTA_WIFI_OFF) {
-        want = OTA_WIFI_TEMP;   msg = "WiFi enabled for 10 minutes, Thread stays up";
+        want = WIFI_COEX_ALWAYS; msg = "WiFi always on next to Thread (kept after reboot)";
+    } else if (strcmp(mode, "temp") == 0 || wifi_coex_mode_get() == WIFI_COEX_OFF) {
+        want = WIFI_COEX_TEMP;   msg = "WiFi enabled for 10 minutes, Thread stays up";
     } else {
-        want = OTA_WIFI_OFF;    msg = "Closing the WiFi window";
+        want = WIFI_COEX_OFF;    msg = "Closing the WiFi window";
     }
 
-    esp_err_t err = ota_wifi_mode_set(want);
+    esp_err_t err = wifi_coex_mode_set(want);
     if (err != ESP_OK) {
         httpd_resp_set_status(req, "409 Conflict");
-        if (want == OTA_WIFI_ALWAYS && err == ESP_ERR_INVALID_STATE)
+        if (want == WIFI_COEX_ALWAYS && err == ESP_ERR_INVALID_STATE)
             return httpd_resp_sendstr(req, "Always on needs a commissioned device: "
                                            "commission it over BLE first, use 10 min "
                                            "until then");
@@ -538,7 +544,7 @@ static esp_err_t api_wifi_coex_post(httpd_req_t *req)
 
 static esp_err_t api_factory_reset_post(httpd_req_t *req)
 {
-    esp_err_t err = ota_factory_reset_request();
+    esp_err_t err = settings_factory_reset_request();
     if (err != ESP_OK) {
         httpd_resp_set_status(req, "500 Internal Server Error");
         return httpd_resp_sendstr(req, esp_err_to_name(err));
@@ -574,7 +580,7 @@ static esp_err_t api_commission_post(httpd_req_t *req)
      * "chip_kvs" partition (old-layout devices). */
     matter_delete_all_fabrics();
     /* Also wipe the residual Matter NVS namespaces so no stale config/counters
-     * survive — keeps WiFi/scripts (in the "ota" namespace) untouched. */
+     * survive — keeps WiFi/scripts (in the "settings" namespace) untouched. */
     erase_nvs_namespace("chip-kvs");
     erase_nvs_namespace("chip-config");
     erase_nvs_namespace("chip-counters");
@@ -609,18 +615,23 @@ static esp_err_t api_backup_get(httpd_req_t *req)
                        "attachment; filename=\"shelly1gen4_backup.json\"");
 
     char ssid[33] = {0}, pass[65] = {0}, url[256] = {0};
-    ota_load_credentials(ssid, sizeof(ssid), pass, sizeof(pass),
+    settings_wifi_get(ssid, sizeof(ssid), pass, sizeof(pass),
                          url, sizeof(url));
 
-    char hdr[512];
+    char hdr[768];
     snprintf(hdr, sizeof(hdr),
-        "{\"version\":4,"
-        "\"ota\":{\"ssid\":\"%s\",\"pass\":\"%s\",\"url\":\"%s\","
+        "{\"version\":5,"
+        "\"settings\":{\"ssid\":\"%s\",\"pass\":\"%s\",\"url\":\"%s\","
         "\"hostname\":\"%s\","
-        "\"srp_mode\":%s},"
+        "\"srp_mode\":%s,\"wifi_always\":%s,\"keepalive_s\":%lu,"
+        "\"uart_console\":%s,\"sw_pullup\":%s},"
         "\"scripts\":[",
-        ssid, pass, url, ota_hostname_get(),
-        ota_srp_mode_get() ? "true" : "false");
+        ssid, pass, url, settings_hostname_get(),
+        settings_srp_get() ? "true" : "false",
+        settings_wifi_always_get() ? "true" : "false",
+        (unsigned long)matter_keepalive_interval_get(),
+        settings_uart_console_get() ? "true" : "false",
+        settings_sw_pullup_get() ? "true" : "false");
     httpd_resp_send_chunk(req, hdr, strlen(hdr));
 
     for (int i = 0; i < SCRIPT_MAX_SLOTS; i++) {
@@ -629,8 +640,8 @@ static esp_err_t api_backup_get(httpd_req_t *req)
 
         char slot_hdr[128];
         snprintf(slot_hdr, sizeof(slot_hdr),
-            "%s{\"slot\":%d,\"type\":%d,\"trigger\":%d,\"period_ms\":%u,\"name\":\"",
-            (i > 0) ? "," : "", i, (int)cfg.type, (int)cfg.trigger, cfg.period_ms);
+            "%s{\"slot\":%d,\"type\":%d,\"channel\":%u,\"trigger\":%d,\"period_ms\":%u,\"name\":\"",
+            (i > 0) ? "," : "", i, (int)cfg.type, cfg.channel, (int)cfg.trigger, cfg.period_ms);
         httpd_resp_send_chunk(req, slot_hdr, strlen(slot_hdr));
 
         send_json_escaped(req, cfg.name);
@@ -682,7 +693,7 @@ static esp_err_t api_restore_post(httpd_req_t *req)
      * as it arrives into the fs_0 staging area, so we never hold the whole body
      * in RAM, and the live nvs partition is not touched while Matter/OpenThread
      * and the script engine hold NVS handles (deinit under them crashes). The
-     * staged image is applied at the next boot (ota_nvs_restore_at_boot). Only
+     * staged image is applied at the next boot (settings_nvs_restore_at_boot). Only
      * the small header JSON (ota + scripts) is buffered for cJSON; /api/backup
      * emits "nvs" last, so the buffered header stays small. */
     static const char MARKER[] = "\"nvs\":\"";
@@ -727,7 +738,7 @@ static esp_err_t api_restore_post(httpd_req_t *req)
                     memcmp(hdr + hdr_len - MARKER_LEN, MARKER, MARKER_LEN) == 0) {
                     hdr_len -= MARKER_LEN;                              /* drop marker */
                     if (hdr_len > 0 && hdr[hdr_len - 1] == ',') hdr_len--; /* drop separator */
-                    esp_err_t serr = ota_nvs_restore_stage_begin();
+                    esp_err_t serr = settings_nvs_restore_stage_begin();
                     if (serr == ESP_OK) {
                         nvs_active = true;
                     } else {
@@ -744,7 +755,7 @@ static esp_err_t api_restore_post(httpd_req_t *req)
                         if (mbedtls_base64_decode(dec, sizeof(dec), &olen,
                                 (const unsigned char *)b64buf, b64n) == 0 &&
                             olen > 0 &&
-                            ota_nvs_restore_stage_write(dec, olen) == ESP_OK) {
+                            settings_nvs_restore_stage_write(dec, olen) == ESP_OK) {
                             nvs_dst += olen;
                         } else {
                             nvs_ok = false;
@@ -760,7 +771,7 @@ static esp_err_t api_restore_post(httpd_req_t *req)
                             if (mbedtls_base64_decode(dec, sizeof(dec), &olen,
                                     (const unsigned char *)b64buf, b64n) == 0 &&
                                 olen > 0 &&
-                                ota_nvs_restore_stage_write(dec, olen) == ESP_OK) {
+                                settings_nvs_restore_stage_write(dec, olen) == ESP_OK) {
                                 nvs_dst += olen;
                             } else {
                                 nvs_ok = false;
@@ -775,7 +786,7 @@ static esp_err_t api_restore_post(httpd_req_t *req)
 
     bool nvs_staged = false;
     if (nvs_active && !failed && nvs_ok && nvs_dst > 0) {
-        nvs_staged = (ota_nvs_restore_stage_commit() == ESP_OK);
+        nvs_staged = (settings_nvs_restore_stage_commit() == ESP_OK);
     } else if (nvs_active) {
         ESP_LOGW(TAG, "restore: NVS image discarded after %u bytes (%s)",
                  (unsigned)nvs_dst, failed ? "recv failed" : "decode error");
@@ -802,13 +813,19 @@ static esp_err_t api_restore_post(httpd_req_t *req)
 
     /* A staged NVS image already contains WiFi, hostname and scripts; writing
      * them into the live partition now would only be thrown away at boot. */
-    cJSON *ota = nvs_staged ? NULL : cJSON_GetObjectItem(root, "ota");
+    /* Version 5 backups keep the settings under "settings", 4 and older
+     * under "ota" (WiFi, hostname, SRP only). */
+    cJSON *ota = NULL;
+    if (!nvs_staged) {
+        ota = cJSON_GetObjectItem(root, "settings");
+        if (!ota) ota = cJSON_GetObjectItem(root, "ota");
+    }
     if (ota) {
         cJSON *j_ssid = cJSON_GetObjectItem(ota, "ssid");
         cJSON *j_pass = cJSON_GetObjectItem(ota, "pass");
         cJSON *j_url  = cJSON_GetObjectItem(ota, "url");
         if (j_ssid && cJSON_IsString(j_ssid) && j_ssid->valuestring[0]) {
-            ota_save_credentials(
+            settings_wifi_set(
                 j_ssid->valuestring,
                 (j_pass && cJSON_IsString(j_pass)) ? j_pass->valuestring : "",
                 (j_url  && cJSON_IsString(j_url))  ? j_url->valuestring  : "");
@@ -816,12 +833,20 @@ static esp_err_t api_restore_post(httpd_req_t *req)
 
         cJSON *j_srp = cJSON_GetObjectItem(ota, "srp_mode");
         if (j_srp && cJSON_IsBool(j_srp)) {
-            ota_srp_mode_set(cJSON_IsTrue(j_srp));
+            settings_srp_set(cJSON_IsTrue(j_srp));
         }
         cJSON *j_host = cJSON_GetObjectItem(ota, "hostname");
         if (j_host && cJSON_IsString(j_host) && j_host->valuestring[0]) {
-            ota_hostname_set(j_host->valuestring);
+            settings_hostname_set(j_host->valuestring);
         }
+        cJSON *j = cJSON_GetObjectItem(ota, "wifi_always");
+        if (cJSON_IsBool(j)) settings_wifi_always_set(cJSON_IsTrue(j));
+        j = cJSON_GetObjectItem(ota, "uart_console");
+        if (cJSON_IsBool(j)) settings_uart_console_set(cJSON_IsTrue(j));
+        j = cJSON_GetObjectItem(ota, "sw_pullup");
+        if (cJSON_IsBool(j)) settings_sw_pullup_set(cJSON_IsTrue(j));
+        j = cJSON_GetObjectItem(ota, "keepalive_s");
+        if (cJSON_IsNumber(j)) settings_keepalive_set((uint32_t)j->valuedouble);
     }
 
     cJSON *scripts = nvs_staged ? NULL : cJSON_GetObjectItem(root, "scripts");
@@ -839,6 +864,10 @@ static esp_err_t api_restore_post(httpd_req_t *req)
             cJSON *j_type = cJSON_GetObjectItem(item, "type");
             if (j_type && cJSON_IsNumber(j_type))
                 cfg.type = (script_slot_type_t)j_type->valueint;
+            cJSON *j_ch = cJSON_GetObjectItem(item, "channel");
+            if (j_ch && cJSON_IsNumber(j_ch))
+                cfg.channel = (uint8_t)j_ch->valueint;
+            script_slot_migrate(&cfg.type, &cfg.channel);
 
             cJSON *j_trig = cJSON_GetObjectItem(item, "trigger");
             if (j_trig && cJSON_IsNumber(j_trig))
@@ -1007,8 +1036,8 @@ static esp_err_t ota_post(httpd_req_t *req)
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "ssid required");
         return ESP_FAIL;
     }
-    ota_save_credentials(ssid, pass, url);
-    if (hostname[0]) ota_hostname_set(hostname);
+    settings_wifi_set(ssid, pass, url);
+    if (hostname[0]) settings_hostname_set(hostname);
     /* Stored only. The credentials are picked up by the next temporary WiFi
      * window, so wrong ones cost a toggle instead of a reboot; the hostname
      * applies to the DHCP lease of that window. */
@@ -1053,8 +1082,10 @@ static esp_err_t api_script_get(httpd_req_t *req)
     static char json[2 * SCRIPT_MAX_SIZE + 512];
     int pos = 0;
     pos += snprintf(json + pos, sizeof(json) - pos,
-        "{\"slot\":%d,\"type\":%d,\"trigger\":%d,\"period_ms\":%u,\"name\":\"",
-        slot, (int)cfg.type, (int)cfg.trigger, cfg.period_ms);
+        "{\"slot\":%d,\"type\":%d,\"channel\":%u,\"relay_channels\":%d,"
+        "\"trigger\":%d,\"period_ms\":%u,\"name\":\"",
+        slot, (int)cfg.type, cfg.channel, relay_channel_count(),
+        (int)cfg.trigger, cfg.period_ms);
 
     for (const char *p = cfg.name; *p && pos < (int)sizeof(json) - 10; p++) {
         if (*p == '"' || *p == '\\') json[pos++] = '\\';
@@ -1110,6 +1141,15 @@ static esp_err_t api_script_post(httpd_req_t *req)
     cJSON *j_type = cJSON_GetObjectItem(root, "type");
     if (j_type && cJSON_IsNumber(j_type))
         cfg.type = (script_slot_type_t)j_type->valueint;
+    cJSON *j_ch = cJSON_GetObjectItem(root, "channel");
+    if (j_ch && cJSON_IsNumber(j_ch) && j_ch->valueint >= 0)
+        cfg.channel = (uint8_t)j_ch->valueint;
+    script_slot_migrate(&cfg.type, &cfg.channel);
+    if (cfg.type == SLOT_TYPE_RELAY && cfg.channel >= relay_channel_count()) {
+        cJSON_Delete(root);
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "this model has no such relay channel");
+        return ESP_FAIL;
+    }
 
     cJSON *j_trig = cJSON_GetObjectItem(root, "trigger");
     if (j_trig && cJSON_IsNumber(j_trig))
@@ -1320,7 +1360,8 @@ void web_api_start_httpd(void)
     httpd_uri_t post_ota          = { "/ota",               HTTP_POST,   ota_post,              NULL };
     httpd_uri_t get_settings      = { "/api/settings",      HTTP_GET,    api_settings_get,      NULL };
     httpd_uri_t get_hardware      = { "/api/hardware",      HTTP_GET,    api_hardware_get,      NULL };
-    httpd_uri_t post_bench        = { "/api/bench-mode",    HTTP_POST,   api_bench_mode_post,   NULL };
+    httpd_uri_t post_uart_console = { "/api/uart-console",  HTTP_POST,   api_uart_console_post, NULL };
+    httpd_uri_t post_sw_pullup    = { "/api/sw-pullup",     HTTP_POST,   api_sw_pullup_post,    NULL };
     httpd_uri_t post_srp          = { "/api/srp-mode",     HTTP_POST,   api_srp_mode_post,     NULL };
     httpd_uri_t get_hw_config     = { "/api/hw-config",     HTTP_GET,    api_hw_config_get,     NULL };
     httpd_uri_t post_hw_config    = { "/api/hw-config",     HTTP_POST,   api_hw_config_post,    NULL };
@@ -1346,7 +1387,8 @@ void web_api_start_httpd(void)
     httpd_register_uri_handler(srv, &post_ota);
     httpd_register_uri_handler(srv, &get_settings);
     httpd_register_uri_handler(srv, &get_hardware);
-    httpd_register_uri_handler(srv, &post_bench);
+    httpd_register_uri_handler(srv, &post_uart_console);
+    httpd_register_uri_handler(srv, &post_sw_pullup);
     httpd_register_uri_handler(srv, &post_srp);
     httpd_register_uri_handler(srv, &get_hw_config);
     httpd_register_uri_handler(srv, &post_hw_config);

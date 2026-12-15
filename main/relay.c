@@ -52,17 +52,12 @@ static bool restore(int ch)
 void relay_init(void)
 {
     const hw_profile_t *hw = hw_profile();
-    s_gpio[0] = hw->relay_gpio;
-    s_gpio[1] = hw->relay2_gpio;
-    s_count = (hw->relay_gpio < 0) ? 0 : (hw->relay2_gpio >= 0) ? 2 : 1;
-    if (hw->four_relays) {
-        s_gpio[2] = hw->relay3_gpio;
-        s_gpio[3] = hw->relay4_gpio;
-        s_count = 4;
+    s_count = hw_relay_count(hw);
+    for (int ch = 0; ch < RELAY_MAX_CH; ch++) {
+        s_gpio[ch] = (ch < HW_MAX_RELAYS) ? hw->relay_gpio[ch] : -1;
     }
     if (hw->stes_relays > 0) {
         s_stes = true;
-        s_count = hw->stes_relays;
         stes_init(s_count);
         for (int ch = 0; ch < s_count; ch++) {
             s_state[ch] = restore(ch);

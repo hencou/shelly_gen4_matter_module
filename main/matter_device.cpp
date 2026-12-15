@@ -26,6 +26,8 @@ extern "C" {
 #include "hw_config.h"
 #include "relay.h"
 #include "ota.h"
+#include "settings.h"
+#include "wifi_coex.h"
 #include "shelly_boot.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
@@ -141,6 +143,7 @@ static uint16_t s_slot_endpoints[SCRIPT_MAX_SLOTS] = {0};
 /* Electrical Power Measurement endpoint (Shelly 1PM Gen4 only; 0 = not present) */
 static uint16_t s_pm_endpoint[2] = { 0, 0 };   /* [0]=ch A, [1]=ch B (2PM) */
 static script_slot_type_t s_slot_types[SCRIPT_MAX_SLOTS] = {SLOT_TYPE_NONE};
+static uint8_t s_slot_channels[SCRIPT_MAX_SLOTS] = {0};
 static uint8_t s_num_slots = 0;
 
 
@@ -824,8 +827,6 @@ static constexpr uint8_t  kKeepaliveMaxPeers       = 8;
 
 static uint32_t s_keepalive_seconds = kKeepaliveDefaultSeconds;
 
-#define KEEPALIVE_NVS_NS  "ota"
-#define KEEPALIVE_NVS_KEY "ka_s"
 
 static void keepalive_expire_worker(intptr_t arg)
 {
@@ -967,13 +968,9 @@ static void keepalive_apply_worker(intptr_t /*arg*/)
 
 static void keepalive_init()
 {
-    nvs_handle_t h;
-    if (nvs_open(KEEPALIVE_NVS_NS, NVS_READONLY, &h) == ESP_OK) {
-        uint32_t v = 0;
-        if (nvs_get_u32(h, KEEPALIVE_NVS_KEY, &v) == ESP_OK) {
-            s_keepalive_seconds = v;
-        }
-        nvs_close(h);
+    uint32_t v = 0;
+    if (settings_keepalive_get(&v)) {
+        s_keepalive_seconds = v;
     }
     ESP_LOGI(TAG, "Binding keepalive interval = %lu s (0 = off)",
              (unsigned long) s_keepalive_seconds);
@@ -991,16 +988,7 @@ extern "C" uint32_t matter_keepalive_interval_get(void)
 
 extern "C" esp_err_t matter_keepalive_interval_set(uint32_t seconds)
 {
-    nvs_handle_t h;
-    esp_err_t err = nvs_open(KEEPALIVE_NVS_NS, NVS_READWRITE, &h);
-    if (err != ESP_OK) {
-        return err;
-    }
-    err = nvs_set_u32(h, KEEPALIVE_NVS_KEY, seconds);
-    if (err == ESP_OK) {
-        nvs_commit(h);
-    }
-    nvs_close(h);
+    esp_err_t err = settings_keepalive_set(seconds);
     if (err != ESP_OK) {
         return err;
     }
@@ -1356,23 +1344,17 @@ extern "C" void matter_update_power(float voltage_v, float current_a,
     matter_update_power_ch(0, voltage_v, current_a, power_w, frequency_hz);
 }
 
-/* Relay channel (0-based) a slot type controls, -1 when it is not a relay slot. */
-static int relay_slot_channel(script_slot_type_t t)
+/* Relay channel (0-based) a slot controls, -1 when it is not a relay slot. */
+static int relay_slot_channel(int slot)
 {
-    switch (t) {
-    case SLOT_TYPE_RELAY:  return 0;
-    case SLOT_TYPE_RELAY2: return 1;
-    case SLOT_TYPE_RELAY3: return 2;
-    case SLOT_TYPE_RELAY4: return 3;
-    default:               return -1;
-    }
+    return s_slot_types[slot] == SLOT_TYPE_RELAY ? s_slot_channels[slot] : -1;
 }
 
 extern "C" void matter_update_relay_onoff(int ch, bool on)
 {
     esp_matter_attr_val_t v = esp_matter_bool(on);
     for (int i = 0; i < s_num_slots; i++) {
-        if (relay_slot_channel(s_slot_types[i]) == ch && s_slot_endpoints[i]) {
+        if (relay_slot_channel(i) == ch && s_slot_endpoints[i]) {
             attribute::update(s_slot_endpoints[i],
                 OnOff::Id,
                 OnOff::Attributes::OnOff::Id, &v);
@@ -1422,7 +1404,7 @@ static void thread_watchdog_cb(void *)
 
     /* The SoftAP fallback may hold Thread down on purpose to give the AP its
      * airtime; that is not a fault and the window restores it itself. */
-    if (ota_wifi_coex_thread_parked()) {
+    if (wifi_coex_thread_parked()) {
         s_twdg_detached_ticks = 0;
         return;
     }
@@ -1433,7 +1415,7 @@ static void thread_watchdog_cb(void *)
      * the interface under an active coex session only adds MLE traffic to the
      * radio both stacks fight over, and a reboot would kill the WiFi window
      * the user asked for — so the watchdog just waits for WiFi to go off. */
-    if (ota_wifi_coex_active()) {
+    if (wifi_coex_active()) {
         s_twdg_detached_ticks = 0;
         ESP_LOGI(TAG, "Thread detached while WiFi is on — watchdog waits "
                       "for WiFi to go off");
@@ -1913,7 +1895,7 @@ static void srp_add_http_service(intptr_t /*arg*/)
     if (s_srp_shutdown) return;
 
     if (s_srp_http_instance[0] == '\0') {
-        snprintf(s_srp_http_instance, sizeof(s_srp_http_instance), "%s", ota_hostname_get());
+        snprintf(s_srp_http_instance, sizeof(s_srp_http_instance), "%s", settings_hostname_get());
     }
 
     chip::Span<const char * const> noSubTypes;
@@ -2112,7 +2094,7 @@ extern "C" void matter_factory_reset(void)
  * API. This removes the NOCs, operational keys and index metadata regardless of
  * which NVS namespace/partition they live in — unlike erasing the "chip-kvs"
  * namespace directly, which misses fabric data on devices whose KVS lives in a
- * separate partition. Scripts and WiFi config (in the "ota" namespace) are kept.
+ * separate partition. Scripts and WiFi config (in the "settings" namespace) are kept.
  * After this the device boots uncommissioned → BLE commissioning advertising. */
 extern "C" void matter_delete_all_fabrics(void)
 {
@@ -2209,10 +2191,10 @@ static esp_err_t attribute_update_cb(attribute::callback_type_t type, uint16_t e
     if (cluster_id != OnOff::Id || attribute_id != OnOff::Attributes::OnOff::Id)
         return ESP_OK;
 
-    /* Check if this endpoint is a relay slot (RELAY..RELAY4 -> ch0..ch3) */
+    /* Check if this endpoint is a relay slot */
     for (int i = 0; i < s_num_slots; i++) {
         if (s_slot_endpoints[i] != endpoint_id) continue;
-        int ch = relay_slot_channel(s_slot_types[i]);
+        int ch = relay_slot_channel(i);
         if (ch >= 0) {
             relay_set_ch(ch, val->val.b);
             ESP_LOGI(TAG, "EP%u OnOff -> relay ch%d %s", endpoint_id, ch,
@@ -2233,11 +2215,10 @@ static void force_binding_manager_init(intptr_t)
     ESP_LOGI(TAG, "BindingManager force-initialized (table loaded from NVS)");
 }
 
-static endpoint_t *create_endpoint_for_type(node_t *node, script_slot_type_t type)
+static endpoint_t *create_endpoint_for_type(node_t *node, script_slot_type_t type, int channel)
 {
     switch (type) {
-    case SLOT_TYPE_ONOFF_TOGGLE:
-    case SLOT_TYPE_DIMMER: {
+    case SLOT_TYPE_ONOFF_TOGGLE: {
         /* OnOff Light Switch + LevelControl + ColorControl + Binding */
         on_off_light_switch::config_t cfg;
         endpoint_t *ep = on_off_light_switch::create(node, &cfg, ENDPOINT_FLAG_NONE, NULL);
@@ -2332,12 +2313,9 @@ static endpoint_t *create_endpoint_for_type(node_t *node, script_slot_type_t typ
         binding::create(ep, &bind_cfg, CLUSTER_FLAG_SERVER);
         return ep;
     }
-    case SLOT_TYPE_RELAY:
-    case SLOT_TYPE_RELAY2:
-    case SLOT_TYPE_RELAY3:
-    case SLOT_TYPE_RELAY4: {
+    case SLOT_TYPE_RELAY: {
         on_off_light::config_t cfg;
-        cfg.on_off.on_off = relay_get_ch(relay_slot_channel(type));
+        cfg.on_off.on_off = relay_get_ch(channel);
         return on_off_light::create(node, &cfg, ENDPOINT_FLAG_NONE, NULL);
     }
     case SLOT_TYPE_CONTACT: {
@@ -2406,14 +2384,10 @@ static const char *slot_type_name(script_slot_type_t type)
 {
     switch (type) {
     case SLOT_TYPE_ONOFF_TOGGLE: return "OnOff Toggle+Dim+Color (client)";
-    case SLOT_TYPE_DIMMER:       return "OnOff Toggle+Dim+Color (client)";
     case SLOT_TYPE_ONOFF_STATE:  return "OnOff State-Follow (client)";
     case SLOT_TYPE_TEMPERATURE:  return "Temperature Sensor";
     case SLOT_TYPE_OCCUPANCY:    return "Occupancy Sensor";
-    case SLOT_TYPE_RELAY:        return "OnOff Light (relay 1)";
-    case SLOT_TYPE_RELAY2:       return "OnOff Light (relay 2)";
-    case SLOT_TYPE_RELAY3:       return "OnOff Light (relay 3)";
-    case SLOT_TYPE_RELAY4:       return "OnOff Light (relay 4)";
+    case SLOT_TYPE_RELAY:        return "OnOff Light (relay)";
     case SLOT_TYPE_CONTACT:      return "Contact Sensor (BooleanState)";
     case SLOT_TYPE_ILLUMINANCE:  return "Illuminance Sensor";
     case SLOT_TYPE_POWER:        return "Electrical Power Measurement";
@@ -2472,12 +2446,14 @@ static void thread_recover_full_device_mode(void)
 }
 #endif
 
-extern "C" esp_err_t matter_start(const script_slot_type_t *slot_types, uint8_t num_slots)
+extern "C" esp_err_t matter_start(const script_slot_type_t *slot_types,
+                                  const uint8_t *slot_channels, uint8_t num_slots)
 {
     /* Store slot types for later use by update functions */
     s_num_slots = (num_slots > SCRIPT_MAX_SLOTS) ? SCRIPT_MAX_SLOTS : num_slots;
     for (int i = 0; i < s_num_slots; i++) {
         s_slot_types[i] = slot_types[i];
+        s_slot_channels[i] = slot_channels[i];
         s_slot_endpoints[i] = 0;
     }
 
@@ -2490,11 +2466,15 @@ extern "C" esp_err_t matter_start(const script_slot_type_t *slot_types, uint8_t 
     for (int i = 0; i < s_num_slots; i++) {
         if (slot_types[i] == SLOT_TYPE_NONE) continue;
 
-        endpoint_t *ep = create_endpoint_for_type(node, slot_types[i]);
+        endpoint_t *ep = create_endpoint_for_type(node, slot_types[i], s_slot_channels[i]);
         if (ep) {
             s_slot_endpoints[i] = endpoint::get_id(ep);
-            ESP_LOGI(TAG, "Slot %d: EP%u = %s", i, s_slot_endpoints[i],
-                     slot_type_name(slot_types[i]));
+            if (slot_types[i] == SLOT_TYPE_RELAY)
+                ESP_LOGI(TAG, "Slot %d: EP%u = %s ch%u", i, s_slot_endpoints[i],
+                         slot_type_name(slot_types[i]), s_slot_channels[i] + 1);
+            else
+                ESP_LOGI(TAG, "Slot %d: EP%u = %s", i, s_slot_endpoints[i],
+                         slot_type_name(slot_types[i]));
         } else {
             ESP_LOGW(TAG, "Slot %d: failed to create endpoint for type %d", i, slot_types[i]);
         }
@@ -2507,7 +2487,7 @@ extern "C" esp_err_t matter_start(const script_slot_type_t *slot_types, uint8_t 
      * The optional Voltage/ActiveCurrent/Frequency attributes are added here so
      * matter_update_power_ch() can report them. */
     /* The Power Strip meters are only probed and logged so far (strip_meter.c). */
-    if (hw_profile()->has_pm && hw_profile()->pm_type != PM_STRIP_SPI) {
+    if (hw_profile()->pm_type != PM_NONE && hw_profile()->pm_type != PM_STRIP_SPI) {
         int pm_channels = (hw_profile()->pm_type == PM_ADE7953) ? 2 : 1;
         for (int ch = 0; ch < pm_channels; ch++) {
             electrical_sensor::config_t pm_cfg;

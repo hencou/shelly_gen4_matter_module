@@ -101,16 +101,4 @@ CONFIG_CHIP_PROJECT_CONFIG="main/CHIPProjectConfig.h"
 # (ENABLE_TEST_SETUP_PARAMS); there is no Kconfig symbol to override them here.
 
 
-# ---------- Shelly 1 Gen4 pinout (canonical-validated, see main/Kconfig.projbuild) ----------
-# Pushbutton (System 55 / wall switch) on the SW terminal — external pull on PCB
-CONFIG_PIN_SWITCH_INPUT=10
-# Relay output (mains-switching, active-high)
-CONFIG_PIN_RELAY=5
-# 1-Wire DS18B20 dual-pin via ISO7221A isolator on Shelly Plus Add-on
-CONFIG_PIN_ONEWIRE_TX=9
-CONFIG_PIN_ONEWIRE_RX=16
-# Status LED on onboard PCB LED (active-low)
-CONFIG_PIN_STATUS_LED=15
-# STATUS_LED_ACTIVE_HIGH: default n (active-low) — no extra line needed
-# Add-on inputs: TTP223 touch on GPIO18, LD2410 occupancy on GPIO17 — both always active
-CONFIG_PIN_LD2410_INPUT=17
+# Pins come from the hardware profile selected at runtime (main/hw_config.c).
