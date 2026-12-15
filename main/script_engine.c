@@ -183,6 +183,7 @@ static void warn_old_api(uint8_t slot, const char *script)
         { "device_btn", "input.device_btn() is input.btn() now" },
         { "\"state\"", "endpoint.set(\"state\", b) is endpoint.set(\"contact\", b) now" },
         { "output.relay(", "output.relay() is output.relay_set() now" },
+        { "active_power", "endpoint.set(\"active_power\", w) is endpoint.set(\"power\", w) now" },
     };
     for (size_t i = 0; i < sizeof(hints) / sizeof(hints[0]); i++) {
         if (strstr(script, hints[i][0]))
@@ -430,6 +431,8 @@ static int l_endpoint_set(lua_State *L)
                              "endpoint.set(\"temperature\", celsius) since 1.7.5");
     } else if (strcmp(attr, "state") == 0) {
         return luaL_error(L, "endpoint.set(\"state\", b) is endpoint.set(\"contact\", b) since 1.7.5");
+    } else if (strcmp(attr, "active_power") == 0) {
+        return luaL_error(L, "endpoint.set(\"active_power\", w) is endpoint.set(\"power\", w) since 1.7.5");
     } else if (strcmp(attr, "power") == 0) {
         /* Electrical Power Measurement. Scalar arg sets ActivePower (W) only;
          * table arg {power=, voltage=, current=, frequency=} sets any subset.
