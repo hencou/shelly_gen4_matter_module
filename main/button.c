@@ -274,40 +274,52 @@ input_id_t button_service_input(void)
     return hw_profile()->button_gpio >= 0 ? INPUT_BTN : INPUT_SW1;
 }
 
+/* GPIO and polarity of an input from the profile, so queries work before
+ * button_driver_init (Lua top-level code runs earlier). */
+static int profile_input(input_id_t id, bool *active_low)
+{
+    const hw_profile_t *hw = hw_profile();
+    *active_low = true;
+    if ((int)id < 0 || id >= INPUT_COUNT) return -1;
+    if (id <= INPUT_SW4) {
+        /* Mains-referenced inputs are active-high without a pull; local buttons
+         * to GND (profile, or the SW pull-up setting on a 3.3 V bench) are
+         * active-low with the internal pull-up. */
+        *active_low = hw->switches_active_low || settings_sw_pullup_get();
+        return hw->switch_gpio[id - INPUT_SW1];
+    }
+    if (id == INPUT_DIGITAL) return hw->has_addon ? hw->addon_digital_gpio : -1;
+    return hw->button_gpio;
+}
+
 int button_input_gpio(input_id_t id)
 {
-    if ((int)id < 0 || id >= INPUT_COUNT || !s_state[id].enabled) return -1;
-    return s_state[id].gpio;
+    bool active_low;
+    return profile_input(id, &active_low);
 }
 
 int button_input_pressed(input_id_t id)
 {
-    int gpio = button_input_gpio(id);
+    bool active_low;
+    int gpio = profile_input(id, &active_low);
     if (gpio < 0) return -1;
-    return level_is_pressed(&s_state[id], gpio_get_level(gpio)) ? 1 : 0;
+    int level = gpio_get_level(gpio);
+    return (active_low ? !level : level) ? 1 : 0;
 }
 
 void button_driver_init(button_cb_t cb)
 {
     s_cb = cb;
 
-    const hw_profile_t *hw = hw_profile();
-
-    /* SW1..SW4: mains-referenced inputs are active-high without a pull; local
-     * buttons to GND (profile, or the SW pull-up setting on a 3.3 V bench)
-     * are active-low with the internal pull-up. */
-    const bool sw_low = hw->switches_active_low || settings_sw_pullup_get();
-    for (int i = 0; i < HW_MAX_SWITCHES; i++) {
-        config_input((input_id_t)(INPUT_SW1 + i), hw->switch_gpio[i], sw_low, sw_low);
+    /* Active-low inputs get the internal pull-up. The Add-on Digital IN needs
+     * it too: the isolator does not pull up the ESP32 side. */
+    bool sw_low = false;
+    for (int i = 0; i < INPUT_COUNT; i++) {
+        bool active_low;
+        int gpio = profile_input((input_id_t)i, &active_low);
+        config_input((input_id_t)i, gpio, active_low, active_low);
+        if (i == INPUT_SW1) sw_low = active_low;
     }
-
-    /* Add-on Digital IN: the pin differs per model (1 Gen4 GPIO18, 1PM GPIO12,
-     * 2PM GPIO1). Connecting to GND = pressed; the isolator does not pull up
-     * the ESP32 side, so the internal pull-up gives a defined idle level. */
-    config_input(INPUT_DIGITAL, hw->has_addon ? hw->addon_digital_gpio : -1, true, true);
-
-    /* Onboard button, active-low with pull-up. */
-    config_input(INPUT_BTN, hw->button_gpio, true, true);
 
     s_evt_q = xQueueCreate(16, sizeof(btn_isr_msg_t));
     esp_err_t isr_svc_err = gpio_install_isr_service(0);
