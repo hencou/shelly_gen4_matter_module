@@ -598,6 +598,8 @@ static const char MGMT_HTML[] =
 "      var c=document.getElementById('sc-ch');c.innerHTML='';"
 "      for(var i=0;i<(d.relay_channels||0);i++){var o=document.createElement('option');"
 "        o.value=i;o.textContent='Relay '+(i+1);c.appendChild(o);}"
+"      if(d.type==7&&(d.channel||0)>=(d.relay_channels||0)){var o=document.createElement('option');"
+"        o.value=d.channel;o.textContent='Relay '+(d.channel+1)+' (not on this model)';c.appendChild(o);}"
 "      document.getElementById('sc-type').querySelector('option[value=\"7\"]').disabled=!d.relay_channels;"
 "      c.value=d.channel||0;"
 "      document.getElementById('sc-type').value=d.type||0;showCh();"
