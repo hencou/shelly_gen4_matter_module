@@ -85,7 +85,10 @@ static void on_commissioning_complete(const chip::DeviceLayer::ChipDeviceEvent *
     if (s_commissioned_timer) return;
 
     const esp_timer_create_args_t args = {
-        .callback = [](void *) { start_commissioned_services(); },
+        .callback = [](void *) {
+            start_commissioned_services();
+            status_led_set(STATUS_LED_HEARTBEAT);
+        },
         .arg = nullptr,
         .dispatch_method = ESP_TIMER_TASK,
         .name = "commissioned",
