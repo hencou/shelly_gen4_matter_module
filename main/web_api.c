@@ -839,8 +839,11 @@ static esp_err_t api_restore_post(httpd_req_t *req)
         if (j_host && cJSON_IsString(j_host) && j_host->valuestring[0]) {
             settings_hostname_set(j_host->valuestring);
         }
+        /* "Always on" only on a commissioned device: on a fresh one it would
+         * open a WiFi window (and stop BLE pairing) at every boot. */
         cJSON *j = cJSON_GetObjectItem(ota, "wifi_always");
-        if (cJSON_IsBool(j)) settings_wifi_always_set(cJSON_IsTrue(j));
+        if (cJSON_IsBool(j) && (!cJSON_IsTrue(j) || matter_is_commissioned()))
+            settings_wifi_always_set(cJSON_IsTrue(j));
         j = cJSON_GetObjectItem(ota, "uart_console");
         if (cJSON_IsBool(j)) settings_uart_console_set(cJSON_IsTrue(j));
         j = cJSON_GetObjectItem(ota, "sw_pullup");
