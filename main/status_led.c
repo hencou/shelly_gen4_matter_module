@@ -10,6 +10,7 @@
 #include "status_led.h"
 #include "app_config.h"
 #include "hw_config.h"
+#include "relay.h"
 
 #include "driver/gpio.h"
 #include "driver/rmt_tx.h"
@@ -26,15 +27,20 @@ static bool s_enabled = false;
 static int  s_pin = -1;
 static bool s_active_high = true;
 
-/* WS2812 ring (Plug US Gen4): every LED shows the same colour as one status LED. */
+/* WS2812 ring (Plug US Gen4): every LED shows the same colour as one status LED.
+ * With per-relay groups (Power Strip 4 Gen4, 3 LEDs per outlet) the blinking
+ * patterns use the whole ring, and the steady ones (off, on, heartbeat) show
+ * each relay on its own group. */
 #define RING_MAX_LEDS  16
 #define RING_RES_HZ    10000000
 static int                  s_ring_n = 0;
 static rmt_channel_handle_t s_ring_chan;
 static rmt_encoder_handle_t s_ring_enc;
 static const uint8_t        RING_ON_GRB[3] = { 0x30, 0x30, 0x30 };   /* dim white */
+static int                  s_ring_group = 0;
 
 static status_led_pattern_t s_pattern = STATUS_LED_OFF;
+
 static esp_timer_handle_t   s_timer = NULL;
 static bool                 s_phase = false;       /* current on/off phase */
 static int64_t              s_blip_end_us = 0;     /* pulse deadline (0 = inactive) */
@@ -47,9 +53,13 @@ static inline void led_set_raw(bool on)
          * this call and must not change while a frame is still sending. */
         static uint8_t px[RING_MAX_LEDS * 3];
         rmt_tx_wait_all_done(s_ring_chan, 10);
+        bool per_relay = s_ring_group > 0 &&
+            (s_pattern == STATUS_LED_OFF || s_pattern == STATUS_LED_ON ||
+             s_pattern == STATUS_LED_HEARTBEAT);
         for (int i = 0; i < s_ring_n; i++) {
-            if (on) memcpy(&px[i * 3], RING_ON_GRB, 3);
-            else    memset(&px[i * 3], 0, 3);
+            bool lit = per_relay ? relay_get_ch(i / s_ring_group) : on;
+            if (lit) memcpy(&px[i * 3], RING_ON_GRB, 3);
+            else     memset(&px[i * 3], 0, 3);
         }
         const rmt_transmit_config_t tx = { .loop_count = 0 };
         rmt_transmit(s_ring_chan, s_ring_enc, px, (size_t)s_ring_n * 3, &tx);
@@ -130,6 +140,7 @@ esp_err_t status_led_init(void)
     int ring_n = hw_profile()->led_ws2812_count;
     if (ring_n > 0) {
         s_ring_n = ring_n > RING_MAX_LEDS ? RING_MAX_LEDS : ring_n;
+        s_ring_group = hw_profile()->led_ring_group;
         const rmt_tx_channel_config_t ch = {
             .gpio_num = s_pin,
             .clk_src = RMT_CLK_SRC_DEFAULT,
@@ -202,4 +213,12 @@ void status_led_blip(void)
     if (!s_enabled) return;
     s_blip_end_us = esp_timer_get_time() + 50 * 1000;  /* 50 ms */
     schedule_next(1000);
+}
+
+void status_led_refresh(void)
+{
+    if (!s_enabled || s_ring_group <= 0) return;
+    if (s_pattern == STATUS_LED_OFF || s_pattern == STATUS_LED_ON ||
+        s_pattern == STATUS_LED_HEARTBEAT)
+        schedule_next(1000);
 }

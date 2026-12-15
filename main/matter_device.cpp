@@ -1356,12 +1356,23 @@ extern "C" void matter_update_power(float voltage_v, float current_a,
     matter_update_power_ch(0, voltage_v, current_a, power_w, frequency_hz);
 }
 
+/* Relay channel (0-based) a slot type controls, -1 when it is not a relay slot. */
+static int relay_slot_channel(script_slot_type_t t)
+{
+    switch (t) {
+    case SLOT_TYPE_RELAY:  return 0;
+    case SLOT_TYPE_RELAY2: return 1;
+    case SLOT_TYPE_RELAY3: return 2;
+    case SLOT_TYPE_RELAY4: return 3;
+    default:               return -1;
+    }
+}
+
 extern "C" void matter_update_relay_onoff(int ch, bool on)
 {
-    script_slot_type_t want = (ch == 1) ? SLOT_TYPE_RELAY2 : SLOT_TYPE_RELAY;
     esp_matter_attr_val_t v = esp_matter_bool(on);
     for (int i = 0; i < s_num_slots; i++) {
-        if (s_slot_types[i] == want && s_slot_endpoints[i]) {
+        if (relay_slot_channel(s_slot_types[i]) == ch && s_slot_endpoints[i]) {
             attribute::update(s_slot_endpoints[i],
                 OnOff::Id,
                 OnOff::Attributes::OnOff::Id, &v);
@@ -2198,12 +2209,10 @@ static esp_err_t attribute_update_cb(attribute::callback_type_t type, uint16_t e
     if (cluster_id != OnOff::Id || attribute_id != OnOff::Attributes::OnOff::Id)
         return ESP_OK;
 
-    /* Check if this endpoint is a relay slot (RELAY -> ch0, RELAY2 -> ch1) */
+    /* Check if this endpoint is a relay slot (RELAY..RELAY4 -> ch0..ch3) */
     for (int i = 0; i < s_num_slots; i++) {
         if (s_slot_endpoints[i] != endpoint_id) continue;
-        int ch = -1;
-        if (s_slot_types[i] == SLOT_TYPE_RELAY)  ch = 0;
-        if (s_slot_types[i] == SLOT_TYPE_RELAY2) ch = 1;
+        int ch = relay_slot_channel(s_slot_types[i]);
         if (ch >= 0) {
             relay_set_ch(ch, val->val.b);
             ESP_LOGI(TAG, "EP%u OnOff -> relay ch%d %s", endpoint_id, ch,
@@ -2323,14 +2332,12 @@ static endpoint_t *create_endpoint_for_type(node_t *node, script_slot_type_t typ
         binding::create(ep, &bind_cfg, CLUSTER_FLAG_SERVER);
         return ep;
     }
-    case SLOT_TYPE_RELAY: {
+    case SLOT_TYPE_RELAY:
+    case SLOT_TYPE_RELAY2:
+    case SLOT_TYPE_RELAY3:
+    case SLOT_TYPE_RELAY4: {
         on_off_light::config_t cfg;
-        cfg.on_off.on_off = relay_get_ch(0);
-        return on_off_light::create(node, &cfg, ENDPOINT_FLAG_NONE, NULL);
-    }
-    case SLOT_TYPE_RELAY2: {
-        on_off_light::config_t cfg;
-        cfg.on_off.on_off = relay_get_ch(1);
+        cfg.on_off.on_off = relay_get_ch(relay_slot_channel(type));
         return on_off_light::create(node, &cfg, ENDPOINT_FLAG_NONE, NULL);
     }
     case SLOT_TYPE_CONTACT: {
@@ -2405,6 +2412,8 @@ static const char *slot_type_name(script_slot_type_t type)
     case SLOT_TYPE_OCCUPANCY:    return "Occupancy Sensor";
     case SLOT_TYPE_RELAY:        return "OnOff Light (relay 1)";
     case SLOT_TYPE_RELAY2:       return "OnOff Light (relay 2)";
+    case SLOT_TYPE_RELAY3:       return "OnOff Light (relay 3)";
+    case SLOT_TYPE_RELAY4:       return "OnOff Light (relay 4)";
     case SLOT_TYPE_CONTACT:      return "Contact Sensor (BooleanState)";
     case SLOT_TYPE_ILLUMINANCE:  return "Illuminance Sensor";
     case SLOT_TYPE_POWER:        return "Electrical Power Measurement";

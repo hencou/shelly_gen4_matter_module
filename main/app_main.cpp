@@ -24,6 +24,7 @@ extern "C" {
 #include "power_meter.h"
 #include "ade7953.h"
 #include "board_temp.h"
+#include "strip_meter.h"
 #include "ota.h"
 #include "shelly_boot.h"
 #include "loader_migrate.h"
@@ -402,6 +403,9 @@ extern "C" void app_main(void)
     if (hw_profile()->pm_type == PM_BL0942) {
         power_meter_init(hw_profile()->pm_uart_tx, hw_profile()->pm_uart_rx, on_power);
         ESP_LOGI(TAG, "BOOT-STEP: power_meter_init (BL0942) done");
+    } else if (hw_profile()->pm_type == PM_STRIP_SPI) {
+        strip_meter_init();
+        ESP_LOGI(TAG, "BOOT-STEP: strip_meter_init done");
     } else if (hw_profile()->pm_type == PM_ADE7953) {
         ade7953_init(hw_profile()->pm_i2c_sda, hw_profile()->pm_i2c_scl,
                      hw_profile()->pm_i2c_irq, on_power_ade);

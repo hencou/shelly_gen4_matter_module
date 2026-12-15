@@ -83,6 +83,34 @@ the line: `app_0` 0x2F0000 at 0x20000, `fs_0` 0xC0000 at 0x310000, `app_1` at
 0x3D0000, then `fs_1`, `emdata`, `zb_storage` and `shelly`. The firmware only
 looks partitions up by name, so it runs on that table as is.
 
+### Shelly Power Strip 4 Gen4
+
+App code `PowerStrip` (2.2.0) serves both `S4PL-00416EU` (EU) and
+`S4PL-00415US` (US). The image has the standard Gen4 partition table. Relay,
+button, LED and SPI pins are not constants in the image (stock reads them from
+its device configuration), so they come from community hardware measurements:
+
+| Function | GPIO |
+|---|---|
+| Relays 1–4 | 4 / 2 / 3 / 1 |
+| Buttons 1–4 | 20 / 22 / 23 / 21 |
+| LED ring | 18, 12 × WS2812 (GRB), outlet n = LEDs 3n … 3n+2 |
+| Meter SPI | SCLK 13, MOSI 11, MISO 12, CS 15 (meter 0) / 10 (meter 1) |
+| Meter IRQ | 6 / 7 (community) or 5 / 6 (stock image), not used |
+| UART | TX 16 / RX 17 |
+
+From the stock image:
+
+- **NTC** on GPIO0 (ADC), 10 kΩ, B = 3950. Stock switches off at 105 °C and
+  back on below 95 °C; this firmware keeps its own 95 °C limit.
+- **GPIO19** is driven high before the meters start (likely meter enable or
+  reset).
+- **Meter detection:** stock first reads the ADE7953 `VERSION` register (0x702)
+  in SPI mode 3 at 1 MHz. Without an answer it reads BL0973 register 0x09 in SPI
+  mode 1 at 700 kHz. BL0973 frames: read = `0x82, reg` then 3 data bytes and a
+  checksum, write = `0x81, reg, 3 data bytes, checksum`, checksum =
+  `~(cmd + reg + data)`.
+
 ### Shelly 1L Gen4 / 2L Gen4
 
 The relays sit behind an STM32 driven over UART. See [STES.md](STES.md) for
@@ -130,6 +158,7 @@ Plug, 1L and 2L IDs are the model IDs these devices report in
 | `S4SW-0A2X4EUL` | `S2LG4` | Shelly 2L Gen4 |
 | `S4EM-001PXCEU16` | `MiniEMG4` | Shelly EM Mini Gen4 |
 | `S4PL-00116US` | `PlugUSG4` | Shelly Plug US Gen4 |
+| `S4PL-00416EU` / `S4PL-00415US` | `PowerStrip` | Shelly Power Strip 4 Gen4 |
 
 Without a stored device type the firmware selects the profile from this table;
 an unknown model falls back to Shelly 1 Gen4.

@@ -6,11 +6,11 @@
 extern "C" {
 #endif
 
-#define RELAY_MAX_CH 2
+#define RELAY_MAX_CH 4
 
 void relay_init(void);
 
-/* Number of relay channels on the active hardware profile (1 or 2). */
+/* Number of relay channels on the active hardware profile (0 to 4). */
 int  relay_channel_count(void);
 
 /* Channel-indexed control (ch = 0-based). Out-of-range channels are ignored. */
