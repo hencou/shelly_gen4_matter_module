@@ -41,6 +41,8 @@ static const struct {
     { "S4SW-0A2X4EUL",   "S2LG4",     HW_2L_GEN4       },   /* Shelly 2L Gen4 */
     { "S4EM-001PXCEU16", "MiniEMG4",  HW_EM_MINI_GEN4  },   /* Shelly EM Mini Gen4 */
     { "S4PL-00116US",    "PlugUSG4",  HW_PLUG_US_GEN4  },   /* Shelly Plug US Gen4 */
+    { "S4PL-00416EU",    "PowerStrip", HW_POWER_STRIP_GEN4 }, /* Shelly Power Strip 4 Gen4 (EU) */
+    { "S4PL-00415US",    "PowerStrip", HW_POWER_STRIP_GEN4 }, /* Shelly Power Strip 4 Gen4 (US) */
 };
 
 /* Fallback when the factory model is unknown: the app code for the device type
@@ -58,6 +60,7 @@ static const char *APP_FOR_HW_TYPE[HW_TYPE_COUNT] = {
     [HW_1PM_MINI_GEN4] = "Mini1PMG4",
     [HW_EM_MINI_GEN4]  = "MiniEMG4",
     [HW_PLUG_US_GEN4]  = "PlugUSG4",
+    [HW_POWER_STRIP_GEN4] = "PowerStrip",
 };
 
 const char *stock_fw_app_for_model(const char *model)

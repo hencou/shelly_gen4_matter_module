@@ -34,6 +34,13 @@
  * BL0942 TX GPIO18 / RX GPIO19. These three maps and the BL0942 scaling come
  * from community hardware measurements, not from the stock images.
  *
+ * Power Strip 4 Gen4: relays 1-4 = GPIO4 / GPIO2 / GPIO3 / GPIO1, buttons 1-4 =
+ * GPIO20 / GPIO22 / GPIO23 / GPIO21, 12 x WS2812 (3 per outlet) on GPIO18 and
+ * two meter ICs on SPI (SCLK 13, MOSI 11, MISO 12, CS 15 / 10), all from
+ * community hardware measurements. From the PowerStrip 2.2.0 stock image: the
+ * NTC on GPIO0 (B=3950), GPIO19 driven high before the meters start, ADE7953 on
+ * the EU model and BL0973 on the US model.
+ *
  * Not taken from stock: the ADE7953 I2C SDA/SCL pins. Stock reads those from
  * the device configuration in NVS rather than hardcoding them, so they cannot
  * be extracted from the image; the values below are unverified.
@@ -179,6 +186,23 @@ static const hw_profile_t s_profiles[HW_TYPE_COUNT] = {
         .pm_uref = 25169.82830f, .pm_iref = 248840.32040f,
         .pm_i2c_sda = -1, .pm_i2c_scl = -1, .pm_i2c_irq = -1,
         .ntc_gpio = -1,
+    },
+    [HW_POWER_STRIP_GEN4] = {
+        /* Button 1 is the onboard button (6x click, 30 s factory reset); buttons
+         * 2-4 are read as SW2-SW4. */
+        .type = HW_POWER_STRIP_GEN4, .name = "Shelly Power Strip 4 Gen4",
+        .relay_gpio = 4, .relay2_gpio = 2,
+        .four_relays = true, .relay3_gpio = 3, .relay4_gpio = 1,
+        .switch_gpio = -1, .switch2_gpio = 22, .button_gpio = 20,
+        .switch3_gpio = 23, .switch4_gpio = 21, .switches_active_low = true,
+        .led_gpio = 18, .led_active_high = true, .led_ws2812_count = 12, .led_ring_group = 3,
+        .has_addon = false, .addon_digital_gpio = -1,
+        .has_pm = true, .pm_type = PM_STRIP_SPI,
+        .pm_uart_tx = -1, .pm_uart_rx = -1,
+        .pm_i2c_sda = -1, .pm_i2c_scl = -1, .pm_i2c_irq = -1,
+        .pm_spi_sclk = 13, .pm_spi_mosi = 11, .pm_spi_miso = 12,
+        .pm_spi_cs0 = 15, .pm_spi_cs1 = 10, .pm_enable_gpio = 19,
+        .ntc_gpio = 0, .ntc_beta = 3950.0f,
     },
 };
 

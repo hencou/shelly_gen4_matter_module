@@ -7,6 +7,7 @@ idf_component_register(
         "sensors.c"
         "power_meter.c"
         "ade7953.c"
+        "strip_meter.c"
         "chip_temp.c"
         "board_temp.c"
         "stes.c"
@@ -30,6 +31,7 @@ idf_component_register(
         esp_driver_uart
         esp_driver_rmt
         esp_driver_i2c
+        esp_driver_spi
         esp_driver_tsens
         esp_adc
         esp_timer

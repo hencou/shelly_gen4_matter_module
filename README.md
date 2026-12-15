@@ -1,4 +1,4 @@
-# Shelly Gen4 Matter Module — open-source Matter over Thread firmware for Shelly 1 Gen4, 1 Mini Gen4, 1PM Gen4, 1PM Mini Gen4, 2PM Gen4, i4 Gen4, 1L/2L Gen4, EM Mini Gen4 and Plug US Gen4
+# Shelly Gen4 Matter Module — open-source Matter over Thread firmware for Shelly 1 Gen4, 1 Mini Gen4, 1PM Gen4, 1PM Mini Gen4, 2PM Gen4, i4 Gen4, 1L/2L Gen4, EM Mini Gen4, Plug US Gen4 and Power Strip 4 Gen4 (probe)
 
 [![Latest release](https://img.shields.io/github/v/release/hencou/shelly_gen4_matter_module?label=release)](https://github.com/hencou/shelly_gen4_matter_module/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -8,7 +8,8 @@
 
 Replacement firmware that turns a **Shelly 1 Gen4**, **1 Mini Gen4**,
 **1PM Gen4**, **1PM Mini Gen4**, **2PM Gen4**, **i4 Gen4**, **1L/2L Gen4**,
-**EM Mini Gen4** or **Plug US Gen4** (all ESP32-C6) into a native
+**EM Mini Gen4**, **Plug US Gen4** or **Power Strip 4 Gen4** (probe; all
+ESP32-C6) into a native
 **Matter over Thread** device: no Shelly app, no cloud account, no WiFi
 required. Works with **Home Assistant**, **Apple Home**, **Google Home** and any
 other Matter 1.6 controller with a Thread border router.
@@ -123,6 +124,7 @@ relay(s), wall-switch input(s), onboard button and status LED.
 | **Shelly 1PM Mini Gen4** | GPIO10 | GPIO12 | GPIO22 | GPIO5 | — | BL0942 (UART1 TX GPIO20 / RX GPIO19, 9600 baud) | GPIO4 |
 | **Shelly EM Mini Gen4** | — | — | GPIO22 | GPIO5 | — | BL0942 with CT clamp (UART1 TX GPIO20 / RX GPIO19) | GPIO4 |
 | **Shelly Plug US Gen4** | GPIO4 | — | GPIO7 | 12 × WS2812 ring on GPIO6 | — | BL0942 (UART1 TX GPIO18 / RX GPIO19) | — |
+| **Shelly Power Strip 4 Gen4** (probe) | GPIO4 / GPIO2 / GPIO3 / GPIO1 | buttons 2–4: GPIO22 / GPIO23 / GPIO21 | button 1: GPIO20 | 12 × WS2812 ring on GPIO18 (3 per outlet) | — | 2 × ADE7953 (EU) or 2 × BL0973 (US) on SPI, logged only | GPIO0 |
 | **Shelly 1L / 2L Gen4** | latching, via STM32 on UART1 (GPIO10/GPIO1), see [STES.md](STES.md) | GPIO6 + GPIO3 (SW1, SW2) | GPIO7 | GPIO9 | — | — | — |
 
 See [STOCK_GPIO.md](STOCK_GPIO.md) for the evidence per field. The Add-on Analog IN
@@ -140,6 +142,16 @@ community hardware measurements, not from the stock images. They are not yet
 tested with this firmware. The EM Mini has a smaller stock app slot (2.94 MB)
 and fs slot; its install zip is sized for that. On the Plug US the LED ring
 shows the status LED pattern in white.
+
+The **Power Strip 4 Gen4** support is a probe build and not yet tested on
+hardware. Its pins come from community hardware measurements; the NTC, the meter
+enable pin (GPIO19) and the meter types come from the stock image. Button 1 acts
+as the onboard button (6x click for WiFi, 30 s for a factory reset), and buttons
+2–4 are `input.button_id()` 3–5. Add slots of type Relay, Relay 2, Relay 3 and
+Relay 4 for the four outlets. The ring blinks the status patterns on all LEDs;
+once online, each outlet's 3 LEDs show its relay. The two meters (ADE7953 on the
+EU model, BL0973 on the US model) are read and their raw registers logged, but
+there are no power endpoints yet.
 
 The polarity is the same on every model: relays are **active-high**, status LEDs
 **active-low**, the onboard button and Add-on Digital IN **active-low** (internal
@@ -570,7 +582,7 @@ factory-fresh stock unit and has to be set up again from scratch.
 | Function | Returns | Description |
 |---|---|---|
 | `input.button_event()` | string or nil | Last button event (see events table below) |
-| `input.button_id()` | integer | Input that triggered the event: `0`=SW (SW1 on the i4), `1`=Digital IN, `2`=PCB button, `3`=SW2 (2PM / i4), `4`=SW3 (i4), `5`=SW4 (i4) |
+| `input.button_id()` | integer | Input that triggered the event: `0`=SW (SW1 on the i4), `1`=Digital IN, `2`=PCB button, `3`=SW2 (2PM / i4), `4`=SW3 (i4), `5`=SW4 (i4); on the Power Strip `2`=button 1, `3`–`5`=buttons 2–4 |
 | `input.sw([n])` | boolean or nil | Raw level of SW input (GPIO10), or of switch input `n` (1–4); `nil` when the model has no such input |
 | `input.digital()` | boolean | Current state of Digital IN (GPIO18 on the 1 Gen4) |
 | `input.device_btn()` | boolean | Current state of PCB button (GPIO4) |
@@ -604,16 +616,18 @@ pins; the 2PM-specific pins are noted separately.
 | `1` | Digital IN (add-on) | GPIO18 (1 Gen4) — **GPIO12 on 1PM, GPIO1 on 2PM** |
 | `2` | PCB button (onboard) | GPIO4 |
 | `3` | SW2 (2nd wall switch, 2PM only) | **GPIO10 on 2PM** |
+| `3`–`5` | Buttons 2–4 on the Power Strip 4 Gen4 (button 1 is `2`) | GPIO22 / GPIO23 / GPIO21 |
 
 ### Output functions
 
 The relay functions take an **optional 1-based channel** argument (`1` = relay 1,
-`2` = relay 2 on the 2PM). When omitted, channel 1 is used.
+`2` = relay 2 on the 2PM, up to `4` on the Power Strip). When omitted, channel 1
+is used.
 
 | Function | Description |
 |---|---|
 | `output.relay_set(on)` | Set relay 1 on/off (`on` = boolean) |
-| `output.relay_set(ch, on)` | Set relay `ch` (1 or 2) on/off |
+| `output.relay_set(ch, on)` | Set relay `ch` (1–4) on/off |
 | `output.relay(...)` | Alias for `output.relay_set` |
 | `output.relay_toggle([ch])` | Toggle relay `ch` (default 1) |
 | `output.relay_state([ch])` | Returns state of relay `ch` (default 1) as boolean |

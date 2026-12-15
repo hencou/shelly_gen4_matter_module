@@ -700,7 +700,7 @@ events are ignored, so a rocker left closed never reads as a long press.
 
 ### Input
 - `input.button_event()` → string or nil
-- `input.button_id()` → integer (0=SW / i4 SW1, 1=Digital IN, 2=PCB, 3=SW2 on 2PM / 1L / 2L / i4, 4=SW3 and 5=SW4 on i4)
+- `input.button_id()` → integer (0=SW / i4 SW1, 1=Digital IN, 2=PCB, 3=SW2 on 2PM / 1L / 2L / i4, 4=SW3 and 5=SW4 on i4; Power Strip: 2=button 1, 3–5=buttons 2–4)
 - `input.sw([n])` → boolean (raw level of SW, or of switch input `n` = 1–4; `nil` if absent)
 - `input.digital()` → boolean
 - `input.device_btn()` → boolean
@@ -711,7 +711,7 @@ events are ignored, so a rocker left closed never reads as a long press.
 
 ### Output
 Relay functions take an optional 1-based channel (`1`=relay 1, `2`=relay 2 on the
-2PM); omitting it targets relay 1, so existing single-relay scripts keep working.
+2PM, `3`/`4` on the Power Strip); omitting it targets relay 1, so existing single-relay scripts keep working.
 - `output.relay_set(on)` / `output.relay_set(ch, on)` — set relay
 - `output.relay(...)` — alias for `output.relay_set`
 - `output.relay_toggle([ch])` — toggle relay

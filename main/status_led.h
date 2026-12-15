@@ -27,6 +27,10 @@ void status_led_set(status_led_pattern_t pattern);
 /* A one-shot short pulse (~50 ms on) — briefly overlaps current pattern. */
 void status_led_blip(void);
 
+/* Redraw after a relay changed. On a ring with per-relay groups (Power Strip)
+ * the steady patterns show each relay on its own LEDs; no-op elsewhere. */
+void status_led_refresh(void);
+
 #ifdef __cplusplus
 }
 #endif

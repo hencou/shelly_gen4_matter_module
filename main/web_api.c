@@ -12,6 +12,7 @@
 #include "hw_config.h"
 #include "power_meter.h"
 #include "ade7953.h"
+#include "strip_meter.h"
 #include "relay.h"
 #include "chip_temp.h"
 #include "board_temp.h"
@@ -262,6 +263,8 @@ static esp_err_t api_hardware_get(httpd_req_t *req)
         } else {
             snprintf(power_str, sizeof(power_str), "waiting for ADE7953...");
         }
+    } else if (hw->pm_type == PM_STRIP_SPI) {
+        strip_meter_status(power_str, sizeof(power_str));
     } else if (hw->pm_type == PM_BL0942) {
         power_meter_reading_t pm;
         if (power_meter_get(&pm)) {
@@ -277,9 +280,13 @@ static esp_err_t api_hardware_get(httpd_req_t *req)
     }
 
     /* Relay state: 2 channels on the 2PM, none on the i4. */
-    char relay_str[48];
+    char relay_str[64];
     if (relay_channel_count() == 0) {
         snprintf(relay_str, sizeof(relay_str), "N/A (no relay)");
+    } else if (relay_channel_count() == 4) {
+        snprintf(relay_str, sizeof(relay_str), "ch1=%s, ch2=%s, ch3=%s, ch4=%s",
+                 relay_get_ch(0) ? "ON" : "OFF", relay_get_ch(1) ? "ON" : "OFF",
+                 relay_get_ch(2) ? "ON" : "OFF", relay_get_ch(3) ? "ON" : "OFF");
     } else if (relay_channel_count() >= 2) {
         snprintf(relay_str, sizeof(relay_str), "ch1=%s, ch2=%s",
                  relay_get_ch(0) ? "ON" : "OFF", relay_get_ch(1) ? "ON" : "OFF");

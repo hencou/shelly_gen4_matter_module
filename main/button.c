@@ -6,6 +6,8 @@
  *   INPUT_DEVICE_BTN  (GPIO4)  onboard pair button
  *   INPUT_SWITCH_2    (GPIO10) 2nd wall-switch input (2PM Gen4; SW2 on i4 Gen4)
  *   INPUT_SWITCH_3/4           SW3/SW4 on the i4 Gen4
+ *   Power Strip 4 Gen4: button 1 = INPUT_DEVICE_BTN, buttons 2-4 =
+ *   INPUT_SWITCH_2..4 (local buttons, active-low with pull-up)
  *
  * All inputs have the same behavior (see on_button_event in app_main.cpp):
  *   SHORT_PRESS       -> Matter Toggle + relay tick
@@ -284,10 +286,11 @@ void button_driver_init(button_cb_t cb)
     const input_id_t extra_ids[] = { INPUT_SWITCH_2, INPUT_SWITCH_3, INPUT_SWITCH_4 };
     const int extra_gpios[] = { hw->switch2_gpio, hw->switch3_gpio, hw->switch4_gpio };
     const int n_extra = sizeof(extra_ids) / sizeof(extra_ids[0]);
+    const bool sw_pullup = (g_bench_mode != 0) || hw->switches_active_low;
     for (int i = 0; i < n_extra; i++) {
         s_state[extra_ids[i]].gpio       = extra_gpios[i];
         s_state[extra_ids[i]].enabled    = (extra_gpios[i] >= 0);
-        s_state[extra_ids[i]].active_low = (g_bench_mode != 0);
+        s_state[extra_ids[i]].active_low = sw_pullup;
     }
 
     /* ---------- GPIO-config ---------- */
@@ -340,7 +343,7 @@ void button_driver_init(button_cb_t cb)
         gpio_config_t sw_cfg = {
             .pin_bit_mask = (1ULL << extra_gpios[i]),
             .mode         = GPIO_MODE_INPUT,
-            .pull_up_en   = g_bench_mode ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE,
+            .pull_up_en   = sw_pullup ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE,
             .pull_down_en = GPIO_PULLDOWN_DISABLE,
             .intr_type    = GPIO_INTR_ANYEDGE,
         };

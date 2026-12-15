@@ -5,8 +5,18 @@ every version are on the [Releases page](https://github.com/hencou/shelly_gen4_m
 The Matter `SoftwareVersion` is bumped with every release so controllers offer
 the update over Matter OTA.
 
-## Unreleased
+## 1.7.4 — 2026-12-15
 
+- **Shelly Power Strip 4 Gen4 probe** (EU `S4PL-00416EU` and US
+  `S4PL-00415US`, app code `PowerStrip`, zip `power-strip-gen4`). Untested on
+  hardware. Four relays (new slot types 14 and 15 for relay 3 and 4), four
+  local buttons (button 1 is the onboard button for 6x click and the 30 s
+  reset), the 12-LED ring showing each outlet's relay on its own 3 LEDs, and the
+  NTC on GPIO0 with overheat protection. The meters are only probed and logged:
+  two ADE7953s on SPI on the EU model, two BL0973s on the US model. No power
+  endpoints yet. Pins come from community hardware measurements; the NTC,
+  GPIO19 (meter enable) and the meter types come from the PowerStrip 2.2.0 stock
+  image. The factory model selects the profile automatically.
 - **Generic Switch, rocker as push button** (slot type 13): a wall rocker
   reported as a momentary Generic Switch, one press per flip, so it works in
   Apple Home, which does not support the latching slot. See

@@ -52,6 +52,7 @@ MODELS = {
     "1pm-mini-gen4": "Mini1PMG4",
     "em-mini-gen4":  "MiniEMG4",
     "plug-us-gen4":  "PlugUSG4",
+    "power-strip-gen4": "PowerStrip",
 }
 PLATFORM     = "esp32c6"
 # Kept above any stock version; the device never refuses it as a downgrade.

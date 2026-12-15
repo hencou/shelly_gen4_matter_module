@@ -1,7 +1,8 @@
 /*
  * Onboard NTC: NTC to ground with a 10 kΩ pull-up to 3.3 V on an ADC1 pin.
  *   R_ntc = 10k * V / (3.3 V - V)
- *   T     = 1 / (1/298.15 + ln(R_ntc / 10k) / B) - 273.15,  B = 3350
+ *   T     = 1 / (1/298.15 + ln(R_ntc / 10k) / B) - 273.15,  B = 3350 unless the
+ *   profile sets ntc_beta
  */
 
 #include "board_temp.h"
@@ -21,7 +22,7 @@ static const char *TAG = "board_temp";
 
 #define NTC_R_REF      10000.0f
 #define NTC_R25        10000.0f
-#define NTC_BETA       3350.0f
+#define NTC_BETA_DEFAULT 3350.0f
 #define NTC_VSUPPLY_MV 3300
 #define SAMPLE_PERIOD_MS 10000
 #define SAMPLES        8
@@ -33,6 +34,7 @@ static adc_channel_t s_chan;
 static volatile int32_t s_centi;
 static volatile bool s_valid;
 static volatile bool s_overheat;
+static float s_beta = NTC_BETA_DEFAULT;
 
 static bool sample_mv(int *mv_out)
 {
@@ -57,7 +59,7 @@ static bool mv_to_celsius(int mv, float *out)
 {
     if (mv <= 0 || mv >= NTC_VSUPPLY_MV) return false;
     float r = NTC_R_REF * (float)mv / (float)(NTC_VSUPPLY_MV - mv);
-    float inv_t = 1.0f / 298.15f + logf(r / NTC_R25) / NTC_BETA;
+    float inv_t = 1.0f / 298.15f + logf(r / NTC_R25) / s_beta;
     *out = 1.0f / inv_t - 273.15f;
     return true;
 }
@@ -92,6 +94,9 @@ static void board_temp_task(void *arg)
         int mv;
         float t;
         if (sample_mv(&mv) && mv_to_celsius(mv, &t)) {
+            static int n;
+            if (hw_profile()->type == HW_POWER_STRIP_GEN4 && n++ % 6 == 0)
+                ESP_LOGI(TAG, "NTC %d mV -> %.1f C", mv, t);
             s_centi = (int32_t)lroundf(t * 100.0f);
             s_valid = true;
             protect(t);
@@ -106,6 +111,7 @@ void board_temp_init(void)
 {
     int gpio = hw_profile()->ntc_gpio;
     if (gpio < 0) return;
+    if (hw_profile()->ntc_beta > 0) s_beta = hw_profile()->ntc_beta;
 
     adc_unit_t unit;
     if (adc_oneshot_io_to_channel(gpio, &unit, &s_chan) != ESP_OK) {
@@ -132,7 +138,8 @@ void board_temp_init(void)
     }
 
     xTaskCreate(board_temp_task, "board_temp", 3072, NULL, 3, NULL);
-    ESP_LOGI(TAG, "NTC on GPIO%d (ADC%d ch%d), limit %.0f C", gpio, unit + 1, s_chan, BOARD_TEMP_MAX_C);
+    ESP_LOGI(TAG, "NTC on GPIO%d (ADC%d ch%d), B=%.0f, limit %.0f C", gpio, unit + 1, s_chan,
+             s_beta, BOARD_TEMP_MAX_C);
 }
 
 bool board_temp_read(float *out)

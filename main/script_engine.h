@@ -40,6 +40,8 @@ typedef enum {
     SLOT_TYPE_GENERIC_SWITCH,     /* Switch Server (momentary) + OnOff/Level/Color Client — button events from Lua */
     SLOT_TYPE_GENERIC_SWITCH_LATCHING, /* Switch Server (latching) + OnOff/Level/Color Client */
     SLOT_TYPE_GENERIC_SWITCH_ROCKER,   /* Switch Server (momentary), each rocker flip is one press */
+    SLOT_TYPE_RELAY3,             /* OnOff Light Server — controls internal relay 3 (Power Strip) */
+    SLOT_TYPE_RELAY4,             /* OnOff Light Server — controls internal relay 4 (Power Strip) */
 } script_slot_type_t;
 
 /* Script execution trigger */
