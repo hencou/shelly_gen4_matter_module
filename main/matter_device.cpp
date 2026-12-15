@@ -2506,7 +2506,8 @@ extern "C" esp_err_t matter_start(const script_slot_type_t *slot_types, uint8_t 
      * electrical_power_measurement (with the mandatory ActivePower attribute).
      * The optional Voltage/ActiveCurrent/Frequency attributes are added here so
      * matter_update_power_ch() can report them. */
-    if (hw_profile()->has_pm) {
+    /* The Power Strip meters are only probed and logged so far (strip_meter.c). */
+    if (hw_profile()->has_pm && hw_profile()->pm_type != PM_STRIP_SPI) {
         int pm_channels = (hw_profile()->pm_type == PM_ADE7953) ? 2 : 1;
         for (int ch = 0; ch < pm_channels; ch++) {
             electrical_sensor::config_t pm_cfg;
