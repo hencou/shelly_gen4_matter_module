@@ -215,10 +215,12 @@ esp_err_t script_engine_load_slot_types(script_slot_type_t *types, uint8_t *chan
         if (script_slot_migrate(&types[i], &channels[i])) {
             ESP_LOGW(TAG, "slot %d: type %u converted to type %d channel %u",
                      i, val, types[i], channels[i] + 1);
-            slot_nvs_key(i, "type", key, sizeof(key));
-            nvs_set_u8(h, key, (uint8_t)types[i]);
+            /* Channel first: a power cut in between must not leave a
+             * converted type without its channel. */
             slot_nvs_key(i, "ch", key, sizeof(key));
             nvs_set_u8(h, key, channels[i]);
+            slot_nvs_key(i, "type", key, sizeof(key));
+            nvs_set_u8(h, key, (uint8_t)types[i]);
             changed = true;
         }
     }
