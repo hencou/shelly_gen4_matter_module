@@ -98,19 +98,26 @@ static uint8_t get_u8(const char *key, uint8_t def)
 
 /* ---------- Migration from the 1.7.4 "ota" namespace ---------- */
 
-/* Return false only when a stored value could not be written. */
+/* Return false only when a stored value could not be written. A key already
+ * in the new namespace (copied by an earlier, partly failed attempt, or saved
+ * since) is left alone. */
+static bool has_key(nvs_handle_t h, const char *key)
+{
+    return nvs_find_key(h, key, NULL) == ESP_OK;
+}
+
 static bool copy_str(nvs_handle_t from, nvs_handle_t to, const char *key)
 {
     char buf[256];
     size_t l = sizeof(buf);
-    if (nvs_get_str(from, key, buf, &l) != ESP_OK) return true;
+    if (has_key(to, key) || nvs_get_str(from, key, buf, &l) != ESP_OK) return true;
     return nvs_set_str(to, key, buf) == ESP_OK;
 }
 
 static bool copy_u8(nvs_handle_t from, nvs_handle_t to, const char *key)
 {
     uint8_t v;
-    if (nvs_get_u8(from, key, &v) != ESP_OK) return true;
+    if (has_key(to, key) || nvs_get_u8(from, key, &v) != ESP_OK) return true;
     return nvs_set_u8(to, key, v) == ESP_OK;
 }
 
@@ -139,13 +146,13 @@ void settings_migrate(void)
     ok &= copy_u8(old, h, NVS_KEY_WIFI_ALWAYS);
     ok &= copy_u8(old, h, NVS_KEY_FACTORY_RST);
     uint32_t ka;
-    if (nvs_get_u32(old, NVS_KEY_KEEPALIVE, &ka) == ESP_OK)
+    if (!has_key(h, NVS_KEY_KEEPALIVE) && nvs_get_u32(old, NVS_KEY_KEEPALIVE, &ka) == ESP_OK)
         ok &= nvs_set_u32(h, NVS_KEY_KEEPALIVE, ka) == ESP_OK;
     /* Bench mode did two things; keep both so a bench unit behaves the same. */
     uint8_t bench = 0;
     if (nvs_get_u8(old, NVS_KEY_LEGACY_BENCH, &bench) == ESP_OK && bench) {
-        ok &= nvs_set_u8(h, NVS_KEY_UART_CON, 1) == ESP_OK;
-        ok &= nvs_set_u8(h, NVS_KEY_SW_PULLUP, 1) == ESP_OK;
+        if (!has_key(h, NVS_KEY_UART_CON)) ok &= nvs_set_u8(h, NVS_KEY_UART_CON, 1) == ESP_OK;
+        if (!has_key(h, NVS_KEY_SW_PULLUP)) ok &= nvs_set_u8(h, NVS_KEY_SW_PULLUP, 1) == ESP_OK;
     }
     esp_err_t err = nvs_commit(h);
     nvs_close(h);
