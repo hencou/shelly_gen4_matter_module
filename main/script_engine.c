@@ -77,9 +77,6 @@ static volatile bool s_suspended   = false;
 /* Shared input state (updated from ISR/sensor callbacks) */
 static volatile int16_t s_temperature_centi = 0;
 static volatile uint8_t s_analog_percent = 0;
-static volatile bool s_digital_in = false;
-static volatile bool s_sw_state = false;
-static volatile bool s_device_btn = false;
 
 /* Last button event (consumed by scripts) */
 typedef struct {
@@ -113,6 +110,9 @@ static esp_err_t slot_save(uint8_t slot, const script_slot_config_t *cfg)
     slot_nvs_key(slot, "per", key, sizeof(key));
     nvs_set_u16(h, key, cfg->period_ms);
 
+    slot_nvs_key(slot, "ch", key, sizeof(key));
+    nvs_set_u8(h, key, cfg->channel);
+
     slot_nvs_key(slot, "name", key, sizeof(key));
     nvs_set_str(h, key, cfg->name);
 
@@ -144,6 +144,9 @@ static esp_err_t slot_load(uint8_t slot, script_slot_config_t *cfg)
     slot_nvs_key(slot, "per", key, sizeof(key));
     nvs_get_u16(h, key, &cfg->period_ms);
 
+    slot_nvs_key(slot, "ch", key, sizeof(key));
+    nvs_get_u8(h, key, &cfg->channel);
+
     size_t len = sizeof(cfg->name);
     slot_nvs_key(slot, "name", key, sizeof(key));
     nvs_get_str(h, key, cfg->name, &len);
@@ -156,24 +159,73 @@ static esp_err_t slot_load(uint8_t slot, script_slot_config_t *cfg)
     return ESP_OK;
 }
 
-/* ---------- Lightweight NVS slot type loader (before matter_start) ---------- */
+/* ---------- Slot type migration + loader (before matter_start) ---------- */
 
-esp_err_t script_engine_load_slot_types(script_slot_type_t *types, uint8_t max_slots)
+bool script_slot_migrate(script_slot_type_t *type, uint8_t *channel)
 {
-    for (int i = 0; i < max_slots; i++)
+    switch (*type) {
+    case SLOT_TYPE_LEGACY_DIMMER: *type = SLOT_TYPE_ONOFF_TOGGLE; *channel = 0; return true;
+    case SLOT_TYPE_LEGACY_RELAY2: *type = SLOT_TYPE_RELAY; *channel = 1; return true;
+    case SLOT_TYPE_LEGACY_RELAY3: *type = SLOT_TYPE_RELAY; *channel = 2; return true;
+    case SLOT_TYPE_LEGACY_RELAY4: *type = SLOT_TYPE_RELAY; *channel = 3; return true;
+    default: return false;
+    }
+}
+
+/* Names and units of the Lua API changed in 1.7.5; scripts are not rewritten,
+ * so point at what needs editing. */
+static void warn_old_api(uint8_t slot, const char *script)
+{
+    static const char *const hints[][2] = {
+        { "button_id()", "input.button_id() returns \"sw1\"..\"sw4\", \"digital\" or \"btn\" now" },
+        { "measured_value", "endpoint.set(\"measured_value\", centi) is endpoint.set(\"temperature\", celsius) now" },
+        { "mireds", "color_temp_set takes {kelvin=K} only" },
+        { "device_btn", "input.device_btn() is input.btn() now" },
+        { "\"state\"", "endpoint.set(\"state\", b) is endpoint.set(\"contact\", b) now" },
+        { "output.relay(", "output.relay() is output.relay_set() now" },
+        { "active_power", "endpoint.set(\"active_power\", w) is endpoint.set(\"power\", w) now" },
+    };
+    for (size_t i = 0; i < sizeof(hints) / sizeof(hints[0]); i++) {
+        if (strstr(script, hints[i][0]))
+            ESP_LOGW(TAG, "slot %u: check the script: %s", slot, hints[i][1]);
+    }
+}
+
+esp_err_t script_engine_load_slot_types(script_slot_type_t *types, uint8_t *channels,
+                                        uint8_t max_slots)
+{
+    for (int i = 0; i < max_slots; i++) {
         types[i] = SLOT_TYPE_NONE;
+        channels[i] = 0;
+    }
 
     nvs_handle_t h;
-    esp_err_t err = nvs_open(NVS_NS_SCRIPT, NVS_READONLY, &h);
+    esp_err_t err = nvs_open(NVS_NS_SCRIPT, NVS_READWRITE, &h);
     if (err != ESP_OK) return ESP_OK; /* no scripts namespace = all NONE */
 
+    bool changed = false;
     for (int i = 0; i < max_slots; i++) {
         char key[16];
-        slot_nvs_key(i, "type", key, sizeof(key));
         uint8_t val = 0;
-        if (nvs_get_u8(h, key, &val) == ESP_OK)
-            types[i] = (script_slot_type_t)val;
+        slot_nvs_key(i, "type", key, sizeof(key));
+        if (nvs_get_u8(h, key, &val) != ESP_OK) continue;
+        types[i] = (script_slot_type_t)val;
+        slot_nvs_key(i, "ch", key, sizeof(key));
+        nvs_get_u8(h, key, &channels[i]);
+
+        if (script_slot_migrate(&types[i], &channels[i])) {
+            ESP_LOGW(TAG, "slot %d: type %u converted to type %d channel %u",
+                     i, val, types[i], channels[i] + 1);
+            /* Channel first: a power cut in between must not leave a
+             * converted type without its channel. */
+            slot_nvs_key(i, "ch", key, sizeof(key));
+            nvs_set_u8(h, key, channels[i]);
+            slot_nvs_key(i, "type", key, sizeof(key));
+            nvs_set_u8(h, key, (uint8_t)types[i]);
+            changed = true;
+        }
     }
+    if (changed) nvs_commit(h);
     nvs_close(h);
     return ESP_OK;
 }
@@ -186,35 +238,35 @@ static int l_input_analog(lua_State *L)
     return 1;
 }
 
+/* Push the logical state of an input (true = pressed / closed), nil when the
+ * model does not have it. */
+static int push_input(lua_State *L, input_id_t id)
+{
+    int v = button_input_pressed(id);
+    if (v < 0) lua_pushnil(L);
+    else       lua_pushboolean(L, v);
+    return 1;
+}
+
 static int l_input_digital(lua_State *L)
 {
-    lua_pushboolean(L, s_digital_in);
-    return 1;
+    return push_input(L, INPUT_DIGITAL);
 }
 
-/* input.sw() = SW1; input.sw(n) = raw level of switch input n (1..4). */
+/* input.sw() = SW1; input.sw(n) = switch input n (1..4). */
 static int l_input_sw(lua_State *L)
 {
-    if (lua_isinteger(L, 1)) {
-        const hw_profile_t *hw = hw_profile();
-        const int gpios[] = { hw->switch_gpio, hw->switch2_gpio,
-                              hw->switch3_gpio, hw->switch4_gpio };
-        lua_Integer n = lua_tointeger(L, 1);
-        if (n < 1 || n > 4 || gpios[n - 1] < 0) {
-            lua_pushnil(L);
-        } else {
-            lua_pushboolean(L, gpio_get_level(gpios[n - 1]));
-        }
+    lua_Integer n = luaL_optinteger(L, 1, 1);
+    if (n < 1 || n > HW_MAX_SWITCHES) {
+        lua_pushnil(L);
         return 1;
     }
-    lua_pushboolean(L, s_sw_state);
-    return 1;
+    return push_input(L, (input_id_t)(INPUT_SW1 + n - 1));
 }
 
-static int l_input_device_btn(lua_State *L)
+static int l_input_btn(lua_State *L)
 {
-    lua_pushboolean(L, s_device_btn);
-    return 1;
+    return push_input(L, INPUT_BTN);
 }
 
 static int l_input_temperature(lua_State *L)
@@ -268,7 +320,11 @@ static int l_input_button_event(lua_State *L)
 
 static int l_input_button_id(lua_State *L)
 {
-    lua_pushinteger(L, (int)s_last_btn_event.input);
+    if (!s_btn_event_pending) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushstring(L, input_name(s_last_btn_event.input));
     return 1;
 }
 
@@ -276,7 +332,7 @@ static const luaL_Reg input_lib[] = {
     {"analog",       l_input_analog},
     {"digital",      l_input_digital},
     {"sw",           l_input_sw},
-    {"device_btn",   l_input_device_btn},
+    {"btn",          l_input_btn},
     {"temperature",  l_input_temperature},
     {"chip_temperature", l_input_chip_temperature},
     {"board_temperature", l_input_board_temperature},
@@ -327,7 +383,6 @@ static int l_output_relay_state(lua_State *L)
 }
 
 static const luaL_Reg output_lib[] = {
-    {"relay",        l_output_relay},
     {"relay_set",    l_output_relay},
     {"relay_toggle", l_output_relay_toggle},
     {"relay_state",  l_output_relay_state},
@@ -351,24 +406,34 @@ static int l_endpoint_set(lua_State *L)
         bool val = lua_toboolean(L, 2);
         ESP_LOGI(TAG, "slot %d: set occupied=%d", slot, val);
         matter_update_occupancy_ep(s_slots[slot].endpoint_id, val);
-    } else if (strcmp(attr, "measured_value") == 0) {
-        int val = (int)luaL_checkinteger(L, 2);
-        ESP_LOGI(TAG, "slot %d: set measured_value=%d", slot, val);
-        matter_update_temperature_ep(s_slots[slot].endpoint_id, (int16_t)val);
+    } else if (strcmp(attr, "temperature") == 0) {
+        double c = (double)luaL_checknumber(L, 2);
+        ESP_LOGI(TAG, "slot %d: set temperature=%.2f C", slot, c);
+        matter_update_temperature_ep(s_slots[slot].endpoint_id, (int16_t)lround(c * 100.0));
     } else if (strcmp(attr, "illuminance") == 0) {
         double lux = (double)luaL_checknumber(L, 2);
         ESP_LOGI(TAG, "slot %d: set illuminance=%.1f lux", slot, lux);
         matter_update_illuminance_ep(s_slots[slot].endpoint_id, (float)lux);
     } else if (strcmp(attr, "on_off") == 0) {
         bool val = lua_toboolean(L, 2);
-        ESP_LOGI(TAG, "slot %d: set on_off=%d", slot, val);
-        matter_update_relay_onoff(0, val);
-    } else if (strcmp(attr, "state") == 0) {
+        if (s_slots[slot].cfg.type != SLOT_TYPE_RELAY)
+            return luaL_error(L, "endpoint.set(\"on_off\") needs a Relay slot");
+        int ch = s_slots[slot].cfg.channel;
+        ESP_LOGI(TAG, "slot %d: set on_off=%d (relay %d)", slot, val, ch + 1);
+        matter_update_relay_onoff(ch, val);
+    } else if (strcmp(attr, "contact") == 0) {
         bool val = lua_toboolean(L, 2);
         uint16_t ep = s_slots[slot].endpoint_id;
-        ESP_LOGI(TAG, "slot %d: set state=%d ep=%u", slot, val, ep);
+        ESP_LOGI(TAG, "slot %d: set contact=%d ep=%u", slot, val, ep);
         matter_update_boolean_state(ep, val);
-    } else if (strcmp(attr, "power") == 0 || strcmp(attr, "active_power") == 0) {
+    } else if (strcmp(attr, "measured_value") == 0) {
+        return luaL_error(L, "endpoint.set(\"measured_value\", centi) is "
+                             "endpoint.set(\"temperature\", celsius) since 1.7.5");
+    } else if (strcmp(attr, "state") == 0) {
+        return luaL_error(L, "endpoint.set(\"state\", b) is endpoint.set(\"contact\", b) since 1.7.5");
+    } else if (strcmp(attr, "active_power") == 0) {
+        return luaL_error(L, "endpoint.set(\"active_power\", w) is endpoint.set(\"power\", w) since 1.7.5");
+    } else if (strcmp(attr, "power") == 0) {
         /* Electrical Power Measurement. Scalar arg sets ActivePower (W) only;
          * table arg {power=, voltage=, current=, frequency=} sets any subset.
          * NAN = leave that attribute unchanged. Units: W / V / A / Hz. */
@@ -438,20 +503,18 @@ static int l_endpoint_command(lua_State *L)
         matter_send_level_stop(ep);
     } else if (strcmp(cmd, "color_temp_set") == 0) {
         lua_Integer kelvin = 2700;
-        lua_Integer mireds = 0;
         if (lua_istable(L, 2)) {
+            lua_getfield(L, 2, "mireds");
+            bool has_mireds = !lua_isnil(L, -1);
+            lua_pop(L, 1);
+            if (has_mireds)
+                return luaL_error(L, "color_temp_set takes {kelvin=K} since 1.7.5 "
+                                     "(kelvin = 1000000 / mireds)");
             lua_getfield(L, 2, "kelvin");
-            if (!lua_isnil(L, -1)) {
-                kelvin = lua_tointeger(L, -1);
-            } else {
-                lua_getfield(L, 2, "mireds");
-                mireds = lua_tointeger(L, -1);
-                lua_pop(L, 1);
-            }
+            if (!lua_isnil(L, -1)) kelvin = lua_tointeger(L, -1);
             lua_pop(L, 1);
         }
-        if (mireds <= 0)
-            mireds = kelvin > 0 ? (1000000 + kelvin / 2) / kelvin : 370;
+        lua_Integer mireds = kelvin > 0 ? (1000000 + kelvin / 2) / kelvin : 370;
         if (mireds < 1) mireds = 1;
         if (mireds > 65279) mireds = 65279;
         ESP_LOGI(TAG, "slot %d: command color_temp_set kelvin=%u mireds=%u ep=%u", slot,
@@ -719,14 +782,6 @@ static void process_button_event(const script_event_t *evt)
     s_last_btn_event = *evt;
     s_btn_event_pending = true;
 
-    /* Maintain the onboard button level (state-following) so that
-     * input.device_btn() reflects pressed/released. The driver emits
-     * CONTACT_CLOSED on every press edge and CONTACT_OPEN on release. */
-    if (evt->input == INPUT_DEVICE_BTN) {
-        if (evt->event == BTN_EVT_CONTACT_CLOSED)      s_device_btn = true;
-        else if (evt->event == BTN_EVT_CONTACT_OPEN)   s_device_btn = false;
-    }
-
     for (int i = 0; i < SCRIPT_MAX_SLOTS; i++) {
         if (s_slots[i].active && s_slots[i].cfg.trigger == TRIGGER_BUTTON_EVENT) {
             run_slot_script(&s_slots[i], i);
@@ -799,13 +854,6 @@ static void script_engine_task(void *arg)
                 s_slots[i].last_run = xTaskGetTickCount();
             }
         }
-
-        /* Update input state (analog, digital) */
-        const hw_profile_t *hw = hw_profile();
-        if (hw->has_addon && hw->addon_digital_gpio >= 0) {
-            s_digital_in = gpio_get_level(hw->addon_digital_gpio);
-        }
-        s_sw_state = hw->switch_gpio >= 0 ? gpio_get_level(hw->switch_gpio) : 0;
     }
 }
 
@@ -833,6 +881,7 @@ esp_err_t script_engine_start(void)
     for (int i = 0; i < SCRIPT_MAX_SLOTS; i++) {
         if (slot_load(i, &s_slots[i].cfg) != ESP_OK) continue;
         if (s_slots[i].cfg.type == SLOT_TYPE_NONE) continue;
+        warn_old_api(i, s_slots[i].cfg.script);
 
         if (slot_start(i)) {
             active_count++;
@@ -935,6 +984,8 @@ esp_err_t script_slot_clear(uint8_t slot)
         slot_nvs_key(slot, "name", key, sizeof(key));
         nvs_erase_key(h, key);
         slot_nvs_key(slot, "code", key, sizeof(key));
+        nvs_erase_key(h, key);
+        slot_nvs_key(slot, "ch", key, sizeof(key));
         nvs_erase_key(h, key);
         nvs_commit(h);
         nvs_close(h);

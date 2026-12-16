@@ -15,7 +15,7 @@ typedef enum {
 } status_led_pattern_t;
 
 /*
- * Initialize the status LED on the configured GPIO (PIN_STATUS_LED).
+ * Initialize the status LED on the profile's LED GPIO.
  * If the pin is negative or init fails, this is a no-op (all set_pattern
  * calls are silently ignored).
  */
@@ -23,6 +23,10 @@ esp_err_t status_led_init(void);
 
 /* Switch active pattern. Immediate effect. */
 void status_led_set(status_led_pattern_t pattern);
+
+/* Switch to `to` only while `from` is still active (atomically), so a delayed
+ * update does not overwrite a pattern set in the meantime (e.g. OTA blinking). */
+void status_led_replace(status_led_pattern_t from, status_led_pattern_t to);
 
 /* A one-shot short pulse (~50 ms on) — briefly overlaps current pattern. */
 void status_led_blip(void);

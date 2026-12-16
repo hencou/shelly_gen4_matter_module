@@ -64,6 +64,8 @@ static chip_t s_chip = CHIP_NONE;
 static spi_device_handle_t s_dev[N_METERS];
 static bool s_present[N_METERS];
 static ade_sample_t s_last[N_METERS];
+/* s_last is written by strip_task and read by the dashboard (httpd task). */
+static portMUX_TYPE s_last_mux = portMUX_INITIALIZER_UNLOCKED;
 static int s_irq_pins[] = { 5, 6, 7 };
 
 static esp_err_t add_devices(int mode, int hz)
@@ -156,7 +158,9 @@ static void ade_poll(int m)
            ade_read(m, ADE_PERIOD, 2, &s.period);
     s.watt_a = sext24(aw);
     s.watt_b = sext24(bw);
+    taskENTER_CRITICAL(&s_last_mux);
     s_last[m] = s;
+    taskEXIT_CRITICAL(&s_last_mux);
     if (!s.ok) {
         ESP_LOGW(TAG, "meter %d: SPI read failed", m);
         return;
@@ -299,9 +303,13 @@ void strip_meter_status(char *buf, size_t len)
         snprintf(buf, len, "probe: BL0973 meter 0 %s, meter 1 %s, raw registers in the log",
                  s_present[0] ? "found" : "missing", s_present[1] ? "found" : "missing");
     } else {
+        ade_sample_t last[N_METERS];
+        taskENTER_CRITICAL(&s_last_mux);
+        memcpy(last, s_last, sizeof(last));
+        taskEXIT_CRITICAL(&s_last_mux);
         snprintf(buf, len, "probe (raw, uncalibrated): M0 V=%lu IA=%lu IB=%lu | M1 V=%lu IA=%lu IB=%lu",
-                 (unsigned long)s_last[0].vrms, (unsigned long)s_last[0].irms_a,
-                 (unsigned long)s_last[0].irms_b, (unsigned long)s_last[1].vrms,
-                 (unsigned long)s_last[1].irms_a, (unsigned long)s_last[1].irms_b);
+                 (unsigned long)last[0].vrms, (unsigned long)last[0].irms_a,
+                 (unsigned long)last[0].irms_b, (unsigned long)last[1].vrms,
+                 (unsigned long)last[1].irms_a, (unsigned long)last[1].irms_b);
     }
 }

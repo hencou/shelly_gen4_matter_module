@@ -6,7 +6,7 @@
  * the chip periodically for a full measurement packet and exposes voltage,
  * current, active power, accumulated energy and line frequency.
  *
- * Only start this on a PM-capable device (hw_profile()->has_pm). On all other
+ * Only start this on a PM-capable device (hw_profile()->pm_type == PM_BL0942). On all other
  * profiles the driver is never initialised and UART1 stays free.
  */
 #pragma once

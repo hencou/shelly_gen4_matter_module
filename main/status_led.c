@@ -16,6 +16,7 @@
 #include "driver/rmt_tx.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -40,6 +41,7 @@ static const uint8_t        RING_ON_GRB[3] = { 0x30, 0x30, 0x30 };   /* dim whit
 static int                  s_ring_group = 0;
 
 static status_led_pattern_t s_pattern = STATUS_LED_OFF;
+static portMUX_TYPE         s_pattern_mux = portMUX_INITIALIZER_UNLOCKED;
 
 static esp_timer_handle_t   s_timer = NULL;
 static bool                 s_phase = false;       /* current on/off phase */
@@ -131,7 +133,7 @@ esp_err_t status_led_init(void)
     s_active_high = hw_profile()->led_active_high;
 
     if (s_pin < 0) {
-        ESP_LOGI(TAG, "Status LED disabled (PIN_STATUS_LED=%d)", s_pin);
+        ESP_LOGI(TAG, "Status LED disabled (no LED GPIO, %d)", s_pin);
         return ESP_OK;
     }
 
@@ -202,10 +204,26 @@ esp_err_t status_led_init(void)
 void status_led_set(status_led_pattern_t pattern)
 {
     if (!s_enabled) return;
+    taskENTER_CRITICAL(&s_pattern_mux);
     s_pattern = pattern;
     s_phase = false;
+    taskEXIT_CRITICAL(&s_pattern_mux);
     /* Trigger callback immediately so the new pattern takes effect right away. */
     schedule_next(1000);  /* 1 ms */
+}
+
+void status_led_replace(status_led_pattern_t from, status_led_pattern_t to)
+{
+    if (!s_enabled) return;
+    bool match;
+    taskENTER_CRITICAL(&s_pattern_mux);
+    match = (s_pattern == from);
+    if (match) {
+        s_pattern = to;
+        s_phase = false;
+    }
+    taskEXIT_CRITICAL(&s_pattern_mux);
+    if (match) schedule_next(1000);
 }
 
 void status_led_blip(void)
