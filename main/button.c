@@ -303,8 +303,10 @@ int button_input_pressed(input_id_t id)
     bool active_low;
     int gpio = profile_input(id, &active_low);
     if (gpio < 0) return -1;
-    int level = gpio_get_level(gpio);
-    return (active_low ? !level : level) ? 1 : 0;
+    /* Until button_driver_init configures the pin its level means nothing;
+     * after that use the polarity it was configured with at boot. */
+    if (!s_state[id].enabled) return 0;
+    return level_is_pressed(&s_state[id], gpio_get_level(gpio)) ? 1 : 0;
 }
 
 void button_driver_init(button_cb_t cb)
