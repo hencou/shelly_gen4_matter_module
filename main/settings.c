@@ -153,8 +153,9 @@ void settings_migrate(void)
     /* Bench mode did two things; keep both so a bench unit behaves the same. */
     uint8_t bench = 0;
     if (nvs_get_u8(old, NVS_KEY_LEGACY_BENCH, &bench) == ESP_OK) {
-        if (!bench || (nvs_set_u8(h, NVS_KEY_UART_CON, 1) == ESP_OK &&
-                       nvs_set_u8(h, NVS_KEY_SW_PULLUP, 1) == ESP_OK))
+        uint8_t on = bench ? 1 : 0;
+        if (nvs_set_u8(h, NVS_KEY_UART_CON, on) == ESP_OK &&
+            nvs_set_u8(h, NVS_KEY_SW_PULLUP, on) == ESP_OK)
             nvs_erase_key(old, NVS_KEY_LEGACY_BENCH);
         else
             ok = false;
