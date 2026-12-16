@@ -44,6 +44,10 @@ typedef enum {
 
 typedef void (*button_cb_t)(input_id_t input, button_event_t evt);
 
+/* Configure the input pins (no events yet), so input state can be read
+ * before button_driver_init. button_driver_init calls it too. */
+void button_inputs_configure(void);
+
 void button_driver_init(button_cb_t cb);
 
 /* Lua name of an input: "sw1".."sw4", "digital", "btn". */

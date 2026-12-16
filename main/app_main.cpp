@@ -396,6 +396,7 @@ extern "C" void app_main(void)
     
     /* Script engine — must init after Matter (needs endpoints), before buttons */
     script_engine_init();
+    button_inputs_configure();   /* Lua top-level code may read inputs */
     script_engine_start();
     ESP_LOGI(TAG, "BOOT-STEP: script_engine started");
 

@@ -309,19 +309,25 @@ int button_input_pressed(input_id_t id)
     return level_is_pressed(&s_state[id], gpio_get_level(gpio)) ? 1 : 0;
 }
 
-void button_driver_init(button_cb_t cb)
+void button_inputs_configure(void)
 {
-    s_cb = cb;
-
+    static bool done;
+    if (done) return;
+    done = true;
     /* Active-low inputs get the internal pull-up. The Add-on Digital IN needs
      * it too: the isolator does not pull up the ESP32 side. */
-    bool sw_low = false;
     for (int i = 0; i < INPUT_COUNT; i++) {
         bool active_low;
         int gpio = profile_input((input_id_t)i, &active_low);
         config_input((input_id_t)i, gpio, active_low, active_low);
-        if (i == INPUT_SW1) sw_low = active_low;
     }
+}
+
+void button_driver_init(button_cb_t cb)
+{
+    s_cb = cb;
+    button_inputs_configure();
+    const bool sw_low = s_state[INPUT_SW1].active_low;
 
     s_evt_q = xQueueCreate(16, sizeof(btn_isr_msg_t));
     esp_err_t isr_svc_err = gpio_install_isr_service(0);
