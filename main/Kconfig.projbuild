@@ -1,43 +1,5 @@
 menu "Shelly 1 Gen4 Matter Switch configuration"
 
-    config PIN_RELAY
-        int "GPIO for relay output"
-        default 5
-
-    config PIN_SWITCH_INPUT
-        int "GPIO for System 55 pushbutton input"
-        default 10
-
-    config PIN_ONEWIRE_TX
-        int "GPIO for 1-Wire TX (output) — Shelly Plus Add-on data out via ISO7221A isolator"
-        default 9
-
-    config PIN_ONEWIRE_RX
-        int "GPIO for 1-Wire RX (input) — Shelly Plus Add-on data in via ISO7221A isolator"
-        default 16
-
-    config PIN_LD2410_INPUT
-        int "GPIO for HLK-LD2410 occupancy sensor — Shelly Plus Add-on analog input"
-        default 17
-
-    config PIN_STATUS_LED
-        int "GPIO for status LED (-1 = disabled)"
-        default 15
-        help
-            Default is GPIO15 — the onboard PCB LED of the Shelly 1 Gen4
-            (canonical-validated). For the Shelly Plus Add-on LED pin a
-            different number can be chosen once that mapping is known.
-            Set to -1 to disable the status LED entirely.
-
-    config STATUS_LED_ACTIVE_HIGH
-        bool "Status LED is active-high (LED on when GPIO=1)"
-        default n
-        help
-            The onboard Shelly 1 Gen4 status LED on GPIO15 is active-low
-            (canonical-validated): GPIO=0 → LED on. For other boards
-            (e.g. Add-on LED) this can be n or y depending on the
-            external circuit.
-
     config LONG_PRESS_MS
         int "Long-press detection threshold (ms)"
         default 500

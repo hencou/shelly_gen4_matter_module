@@ -26,6 +26,8 @@ extern "C" {
 #include "board_temp.h"
 #include "strip_meter.h"
 #include "ota.h"
+#include "settings.h"
+#include "wifi_coex.h"
 #include "shelly_boot.h"
 #include "loader_migrate.h"
 #include "status_led.h"
@@ -58,7 +60,7 @@ static void start_commissioned_services(void)
     if (started) return;
     started = true;
 
-    if (ota_srp_mode_get()) {
+    if (settings_srp_get()) {
         matter_srp_server_start();
         ESP_LOGI(TAG, "SRP fallback controller started");
     }
@@ -87,7 +89,9 @@ static void on_commissioning_complete(const chip::DeviceLayer::ChipDeviceEvent *
     const esp_timer_create_args_t args = {
         .callback = [](void *) {
             start_commissioned_services();
-            status_led_set(STATUS_LED_HEARTBEAT);
+            /* Only from the pairing pattern: an OTA started in these 3 s
+             * keeps its fast blink. */
+            status_led_replace(STATUS_LED_SLOW_BLINK, STATUS_LED_HEARTBEAT);
         },
         .arg = nullptr,
         .dispatch_method = ESP_TIMER_TASK,
@@ -174,7 +178,7 @@ static void wifi_boot_cb(void *)
         return;   /* keep waiting for Thread */
 
     esp_timer_stop(s_wifi_boot_timer);
-    if (!ota_wifi_mode_boot())
+    if (!wifi_coex_mode_boot())
         return;   /* WiFi not "always on" — nothing was started */
     if (attached)
         ESP_LOGI(TAG, "Thread attached after ~%d s — WiFi 'always on' started",
@@ -199,23 +203,23 @@ static void schedule_wifi_mode_boot(void)
 
 extern "C" void on_button_event(input_id_t id, button_event_t evt)
 {
-    ESP_LOGI(TAG, "button id=%d evt=%d", id, evt);
+    ESP_LOGI(TAG, "button id=%s evt=%d", input_name(id), evt);
 
     if (evt == BTN_EVT_MODE_TOGGLE) {
-        ESP_LOGW(TAG, "MODE_TOGGLE from input %d -> WiFi for 10 min next to Thread", id);
+        ESP_LOGW(TAG, "MODE_TOGGLE from input %s -> WiFi for 10 min next to Thread", input_name(id));
         /* The PCB button is only reachable with the module on the bench, where
          * the UART0 log on J6 is what is needed to debug the WiFi window. */
-        if (id == INPUT_DEVICE_BTN)
+        if (id == INPUT_BTN)
             sensors_release_uart0();
-        ota_wifi_coex_start();
+        wifi_coex_start();
         return;
     }
 
     if (evt == BTN_EVT_FACTORY_RESET_HOLD) {
-        if (id != INPUT_DEVICE_BTN) return;
-        ESP_LOGW(TAG, "PCB button held %d s -> factory reset", FACTORY_RESET_HOLD_MS / 1000);
+        if (id != button_service_input()) return;
+        ESP_LOGW(TAG, "%s held %d s -> factory reset", input_name(id), FACTORY_RESET_HOLD_MS / 1000);
         status_led_set(STATUS_LED_FAST_BLINK);
-        ota_factory_reset_and_reboot("pcb button");
+        settings_factory_reset_and_reboot("button");
         return;
     }
 
@@ -251,6 +255,12 @@ extern "C" void on_power_ade(const power_meter_reading_t *a, const power_meter_r
     matter_update_power_ch(1, b->voltage_v, b->current_a, b->power_w, b->frequency_hz);
 }
 
+/* Power Strip: one reading per outlet (0-based). */
+extern "C" void on_power_strip(int outlet, const power_meter_reading_t *r)
+{
+    matter_update_power_ch(outlet, r->voltage_v, r->current_a, r->power_w, r->frequency_hz);
+}
+
 extern "C" void app_main(void)
 {
     /* Mirror ESP_LOG into RAM before anything else logs, so the management page
@@ -269,8 +279,10 @@ extern "C" void app_main(void)
     shelly_boot_snapshot();
 
     ESP_ERROR_CHECK(nvs_flash_init());
-    ota_nvs_restore_at_boot();
-    ota_factory_reset_at_boot();
+    settings_nvs_restore_at_boot();
+    settings_migrate();
+    settings_factory_reset_at_boot();
+    settings_load();
 
     /* One-time migration to our ESP-IDF bootloader when the device still runs
      * the stock Shelly OS loader (install-from-stock ships no bootloader). This
@@ -289,8 +301,6 @@ extern "C" void app_main(void)
      * follows the factory model, else Shelly 1 Gen4. */
     hw_config_init();
 
-    bench_mode_init();
-
     status_led_init();
     status_led_set(STATUS_LED_FAST_BLINK);  /* boot/init in progress */
 
@@ -299,12 +309,13 @@ extern "C" void app_main(void)
     /* Load script slot types from NVS BEFORE matter_start —
      * endpoints are created dynamically based on slot configuration. */
     script_slot_type_t slot_types[SCRIPT_MAX_SLOTS];
-    script_engine_load_slot_types(slot_types, SCRIPT_MAX_SLOTS);
+    uint8_t slot_channels[SCRIPT_MAX_SLOTS];
+    script_engine_load_slot_types(slot_types, slot_channels, SCRIPT_MAX_SLOTS);
 
     /* Matter MUST start before button_driver_init / sensors_init:
      * those install GPIO ISRs and FreeRTOS tasks that immediately call
      * Matter APIs via callbacks. */
-    ESP_ERROR_CHECK(matter_start(slot_types, SCRIPT_MAX_SLOTS));
+    ESP_ERROR_CHECK(matter_start(slot_types, slot_channels, SCRIPT_MAX_SLOTS));
     ESP_LOGI(TAG, "BOOT-STEP: matter_start() done");
 
     bool commissioned = chip::Server::GetInstance().GetFabricTable().FabricCount() > 0;
@@ -391,6 +402,7 @@ extern "C" void app_main(void)
     
     /* Script engine — must init after Matter (needs endpoints), before buttons */
     script_engine_init();
+    button_inputs_configure();   /* Lua top-level code may read inputs */
     script_engine_start();
     ESP_LOGI(TAG, "BOOT-STEP: script_engine started");
 
@@ -407,7 +419,7 @@ extern "C" void app_main(void)
         power_meter_init(hw_profile()->pm_uart_tx, hw_profile()->pm_uart_rx, on_power);
         ESP_LOGI(TAG, "BOOT-STEP: power_meter_init (BL0942) done");
     } else if (hw_profile()->pm_type == PM_STRIP_SPI) {
-        strip_meter_init();
+        strip_meter_init(on_power_strip);
         ESP_LOGI(TAG, "BOOT-STEP: strip_meter_init done");
     } else if (hw_profile()->pm_type == PM_ADE7953) {
         ade7953_init(hw_profile()->pm_i2c_sda, hw_profile()->pm_i2c_scl,

@@ -42,34 +42,45 @@ typedef enum {
     PM_NONE    = 0,
     PM_BL0942  = 1,   /* single-channel, UART (1PM Gen4) */
     PM_ADE7953 = 2,   /* dual-channel, I2C (2PM Gen4) */
-    PM_STRIP_SPI = 3, /* two meter ICs on SPI (Power Strip 4 Gen4): ADE7953 (EU) or
-                       * BL0973 (US); probe only, registers are logged */
+    PM_STRIP_SPI = 3, /* two meter ICs on SPI (Power Strip 4 Gen4): ADE7953 (EU),
+                       * one channel per outlet, or BL0973 (US), registers logged only */
 } pm_kind_t;
+
+#define HW_MAX_RELAYS   4
+#define HW_MAX_SWITCHES 4
+
+/* Shelly Plus Add-on pins. The J6 header is the same on every model with an
+ * Add-on: 1-Wire TX/RX and Analog IN are fixed ESP32-C6 pins (GPIO16/17 are
+ * also UART0 TX/RX); only Digital IN moves and lives in the profile. */
+#define ADDON_ONEWIRE_TX_GPIO  9
+#define ADDON_ONEWIRE_RX_GPIO  16
+#define ADDON_ANALOG_GPIO      17
 
 typedef struct {
     hw_device_type_t type;
     const char *name;        /* human-readable, for dashboard/logs */
-    int relay_gpio;          /* -1 = no relay (i4) */
-    int relay2_gpio;         /* 2nd relay (-1 = none, e.g. 2PM) */
-    bool four_relays;        /* relay3_gpio/relay4_gpio are valid (Power Strip) */
-    int relay3_gpio, relay4_gpio;
-    int switch_gpio;         /* wall-switch / pushbutton input */
-    int switch2_gpio;        /* 2nd wall-switch input (-1 = none) */
-    int switch3_gpio;        /* 3rd switch input (-1 = none, i4 only) */
-    int switch4_gpio;        /* 4th switch input (-1 = none, i4 only) */
-    bool switches_active_low; /* switch inputs are local buttons to GND (pull-up), not 230 V inputs */
-    int button_gpio;         /* onboard pair button (active-low) */
+    /* Relays 1..n on GPIOs, -1 for unused entries (none on the i4/EM Mini).
+     * Latching relays behind the STM32 (1L/2L) use stes_relays instead. */
+    int relay_gpio[HW_MAX_RELAYS];
+    int stes_relays;
+    /* Switch inputs SW1..SW4 (-1 = none). Lua input.sw(n), input.button_id()
+     * "sw<n>" and the dashboard all use this numbering. */
+    int switch_gpio[HW_MAX_SWITCHES];
+    bool switches_active_low; /* local buttons to GND with pull-up, not mains-referenced inputs */
+    /* Onboard button (active-low, pull-up). -1 = none: SW1 takes its role
+     * (30 s factory reset), as on the Power Strip. */
+    int button_gpio;
     int led_gpio;            /* status LED (-1 = none) */
     bool led_active_high;
     int led_ws2812_count;    /* >0: led_gpio drives this many WS2812 LEDs instead of a plain LED */
     int led_ring_group;      /* >0: the ring shows relay n on LEDs n*group .. n*group+group-1 */
     bool has_addon;          /* Shelly Plus Add-on inputs (1-Wire/digital/analog) */
     int addon_digital_gpio;  /* Add-on Digital IN (-1 = none); differs per model */
-    bool has_pm;             /* any power meter present (pm_type != PM_NONE) */
-    pm_kind_t pm_type;       /* which meter IC */
+    pm_kind_t pm_type;       /* which meter IC (PM_NONE = no meter) */
     int pm_uart_tx;          /* BL0942 UART TX (PM_BL0942) */
     int pm_uart_rx;          /* BL0942 UART RX (PM_BL0942) */
-    float pm_uref, pm_iref;  /* BL0942 voltage/current scaling, 0 = reference-design default */
+    float pm_uref, pm_iref;  /* meter counts per volt / per amp (BL0942: 0 = reference-design
+                              * default; PM_STRIP_SPI: ADE7953 on the EU strip) */
     int pm_i2c_sda;          /* ADE7953 I2C SDA (PM_ADE7953) */
     int pm_i2c_scl;          /* ADE7953 I2C SCL (PM_ADE7953) */
     int pm_i2c_irq;          /* ADE7953 IRQ (-1 = unused) */
@@ -78,7 +89,6 @@ typedef struct {
     int pm_enable_gpio;      /* PM_STRIP_SPI: driven high before the meters start */
     int ntc_gpio;            /* onboard NTC ADC pin (-1 = none) */
     float ntc_beta;          /* NTC B value, 0 = 3350 */
-    int stes_relays;         /* latching relays behind the STM32 on the STES UART (1L/2L), 0 = none */
 } hw_profile_t;
 
 /* Load the active device type from NVS and select the matching profile.
@@ -96,6 +106,9 @@ esp_err_t hw_device_type_set(hw_device_type_t type);
 
 /* Profile table lookup for a given type (for the dashboard listing). */
 const hw_profile_t *hw_profile_for(hw_device_type_t type);
+
+/* Number of relay channels of a profile (GPIO or STES). */
+int hw_relay_count(const hw_profile_t *p);
 
 #ifdef __cplusplus
 }

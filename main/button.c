@@ -1,13 +1,12 @@
 /*
- * Button driver for the device inputs. GPIOs come from the active hardware
- * profile (hw_config.c); the values below are the Shelly 1 Gen4 defaults.
- *   INPUT_PUSHBUTTON  (GPIO10) wall-switch / pushbutton input
- *   INPUT_TOUCH       Add-on digital input terminal (Add-on models only, pin per model)
- *   INPUT_DEVICE_BTN  (GPIO4)  onboard pair button
- *   INPUT_SWITCH_2    (GPIO10) 2nd wall-switch input (2PM Gen4; SW2 on i4 Gen4)
- *   INPUT_SWITCH_3/4           SW3/SW4 on the i4 Gen4
- *   Power Strip 4 Gen4: button 1 = INPUT_DEVICE_BTN, buttons 2-4 =
- *   INPUT_SWITCH_2..4 (local buttons, active-low with pull-up)
+ * Button driver for the device inputs. GPIOs and polarity come from the active
+ * hardware profile (hw_config.c):
+ *   INPUT_SW1..SW4   switch inputs; mains-referenced (active-high, no pull) or
+ *                    local buttons to GND (active-low, pull-up: Power Strip,
+ *                    or the SW pull-up setting for a 3.3 V bench)
+ *   INPUT_DIGITAL    Add-on Digital IN (Add-on models only, pin per model),
+ *                    active-low with pull-up
+ *   INPUT_BTN        onboard button, active-low with pull-up
  *
  * All inputs have the same behavior (see on_button_event in app_main.cpp):
  *   SHORT_PRESS       -> Matter Toggle + relay tick
@@ -24,14 +23,6 @@
  *   Short-long (color temp) = tap + hold: first tap sets pending_clicks,
  *   second press held > LONG_PRESS_MS triggers SHORT_LONG_START.
  *
- * Polarity per input:
- *   - INPUT_PUSHBUTTON:    active-high (production 230V optocoupler);
- *                       active-low in BENCH_MODE (internal pull-up)
- *   - INPUT_TOUCH:      active-low (Add-on has built-in pull-up to 3V3;
- *                       connecting to GND = pressed). No internal pull
- *                       because it conflicts with the Add-on pull-up.
- *   - INPUT_DEVICE_BTN: always active-low (internal pull-up, button to GND)
- *
  * Driver uses ISR-to-queue with its own FreeRTOS task so that
  * Matter stack calls happen in task context.
  *
@@ -46,6 +37,7 @@
 #include "button.h"
 #include "app_config.h"
 #include "hw_config.h"
+#include "settings.h"
 
 #include <string.h>
 #include "esp_log.h"
@@ -200,7 +192,7 @@ static void check_long_press(int64_t now_us)
         btn_state_t *s = &s_state[i];
         if (!s->enabled || !s->pressed) continue;
         int64_t dur_ms = (now_us - s->press_start_us) / 1000;
-        if (i == INPUT_DEVICE_BTN && !s->reset_fired &&
+        if (i == (int)button_service_input() && !s->reset_fired &&
             dur_ms >= FACTORY_RESET_HOLD_MS) {
             s->reset_fired = true;
             if (s_cb) s_cb((input_id_t)i, BTN_EVT_FACTORY_RESET_HOLD);
@@ -252,142 +244,106 @@ static void btn_task(void *arg)
     }
 }
 
-void button_driver_init(button_cb_t cb)
+static void config_input(input_id_t id, int gpio, bool active_low, bool pullup)
 {
-    s_cb = cb;
-
-    const hw_profile_t *hw = hw_profile();
-    const int switch_gpio = hw->switch_gpio;
-    const int touch_gpio  = hw->addon_digital_gpio;
-    const bool touch_on   = hw->has_addon && touch_gpio >= 0;
-
-    /* INPUT_PUSHBUTTON: wall-switch input, active-high in production
-     * (optocoupler 230V), active-low in BENCH_MODE (internal pull-up). */
-    s_state[INPUT_PUSHBUTTON].gpio       = switch_gpio;
-    s_state[INPUT_PUSHBUTTON].enabled    = (switch_gpio >= 0);
-    s_state[INPUT_PUSHBUTTON].active_low = (g_bench_mode != 0);
-
-    /* INPUT_TOUCH: Add-on digital input terminal. The pin differs per model
-     * (1 Gen4 GPIO18, 1PM GPIO12, 2PM GPIO1) and the Mini has no Add-on.
-     * Connecting to GND = pressed -> active-low. Internal pull-up provides
-     * a definite idle-HIGH state; the Add-on isolator does not supply a
-     * pull-up on the ESP32 side of this line. */
-    s_state[INPUT_TOUCH].gpio       = touch_gpio;
-    s_state[INPUT_TOUCH].enabled    = touch_on;
-    s_state[INPUT_TOUCH].active_low = true;
-
-    /* INPUT_DEVICE_BTN: onboard pair button, always active-low. */
-    s_state[INPUT_DEVICE_BTN].gpio       = hw->button_gpio;
-    s_state[INPUT_DEVICE_BTN].enabled    = true;
-    s_state[INPUT_DEVICE_BTN].active_low = true;
-
-    /* INPUT_SWITCH_2..4: extra wall-switch inputs (2PM: SW2; i4: SW2..SW4).
-     * Same polarity semantics as INPUT_PUSHBUTTON. */
-    const input_id_t extra_ids[] = { INPUT_SWITCH_2, INPUT_SWITCH_3, INPUT_SWITCH_4 };
-    const int extra_gpios[] = { hw->switch2_gpio, hw->switch3_gpio, hw->switch4_gpio };
-    const int n_extra = sizeof(extra_ids) / sizeof(extra_ids[0]);
-    const bool sw_pullup = (g_bench_mode != 0) || hw->switches_active_low;
-    for (int i = 0; i < n_extra; i++) {
-        s_state[extra_ids[i]].gpio       = extra_gpios[i];
-        s_state[extra_ids[i]].enabled    = (extra_gpios[i] >= 0);
-        s_state[extra_ids[i]].active_low = sw_pullup;
-    }
-
-    /* ---------- GPIO-config ---------- */
-
-    ESP_LOGI(TAG, "BD-STEP-1: gpio_config pushbutton GPIO%d bench=%d (active_low=%d)",
-             switch_gpio, g_bench_mode, s_state[INPUT_PUSHBUTTON].active_low);
-
-    if (switch_gpio >= 0) {
-        gpio_config_t pushbutton_cfg = {
-            .pin_bit_mask = (1ULL << switch_gpio),
-            .mode         = GPIO_MODE_INPUT,
-            .pull_up_en   = g_bench_mode ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE,
-            .pull_down_en = GPIO_PULLDOWN_DISABLE,
-            .intr_type    = GPIO_INTR_ANYEDGE,
-        };
-        gpio_config(&pushbutton_cfg);
-        ESP_LOGI(TAG, "BD-STEP-2: gpio_config pushbutton done");
-    } else {
-        ESP_LOGI(TAG, "BD-STEP-2: no wall-switch input on this model");
-    }
-
-    if (touch_on) {
-        /* Add-on digital in: internal pull-up so the pin idles HIGH when
-         * nothing drives it (the isolator does not pull up the ESP32 side). */
-        gpio_config_t touch_cfg = {
-            .pin_bit_mask = (1ULL << touch_gpio),
-            .mode         = GPIO_MODE_INPUT,
-            .pull_up_en   = GPIO_PULLUP_ENABLE,
-            .pull_down_en = GPIO_PULLDOWN_DISABLE,
-            .intr_type    = GPIO_INTR_ANYEDGE,
-        };
-        gpio_config(&touch_cfg);
-        ESP_LOGI(TAG, "BD-STEP-2b: gpio_config touch/addon-digital-in done");
-    } else {
-        ESP_LOGI(TAG, "BD-STEP-2b: touch/addon-digital-in skipped (no Add-on)");
-    }
-
-    gpio_config_t devbtn_cfg = {
-        .pin_bit_mask = (1ULL << s_state[INPUT_DEVICE_BTN].gpio),
+    btn_state_t *st = &s_state[id];
+    st->gpio       = gpio;
+    st->enabled    = (gpio >= 0);
+    st->active_low = active_low;
+    if (!st->enabled) return;
+    gpio_config_t cfg = {
+        .pin_bit_mask = (1ULL << gpio),
         .mode         = GPIO_MODE_INPUT,
-        .pull_up_en   = GPIO_PULLUP_ENABLE,
+        .pull_up_en   = pullup ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
         .intr_type    = GPIO_INTR_ANYEDGE,
     };
-    gpio_config(&devbtn_cfg);
-    ESP_LOGI(TAG, "BD-STEP-2c: gpio_config device_btn done");
+    gpio_config(&cfg);
+}
 
-    for (int i = 0; i < n_extra; i++) {
-        if (!s_state[extra_ids[i]].enabled) continue;
-        gpio_config_t sw_cfg = {
-            .pin_bit_mask = (1ULL << extra_gpios[i]),
-            .mode         = GPIO_MODE_INPUT,
-            .pull_up_en   = sw_pullup ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE,
-            .pull_down_en = GPIO_PULLDOWN_DISABLE,
-            .intr_type    = GPIO_INTR_ANYEDGE,
-        };
-        gpio_config(&sw_cfg);
-        ESP_LOGI(TAG, "BD-STEP-2d: gpio_config switch_%d (GPIO%d) done", i + 2, extra_gpios[i]);
+const char *input_name(input_id_t id)
+{
+    static const char *const names[INPUT_COUNT] = {
+        "sw1", "sw2", "sw3", "sw4", "digital", "btn",
+    };
+    return ((int)id >= 0 && id < INPUT_COUNT) ? names[id] : "?";
+}
+
+input_id_t button_service_input(void)
+{
+    return hw_profile()->button_gpio >= 0 ? INPUT_BTN : INPUT_SW1;
+}
+
+/* GPIO and polarity of an input from the profile, so queries work before
+ * button_driver_init (Lua top-level code runs earlier). */
+static int profile_input(input_id_t id, bool *active_low)
+{
+    const hw_profile_t *hw = hw_profile();
+    *active_low = true;
+    if ((int)id < 0 || id >= INPUT_COUNT) return -1;
+    if (id <= INPUT_SW4) {
+        /* Mains-referenced inputs are active-high without a pull; local buttons
+         * to GND (profile, or the SW pull-up setting on a 3.3 V bench) are
+         * active-low with the internal pull-up. */
+        *active_low = hw->switches_active_low || settings_sw_pullup_get();
+        return hw->switch_gpio[id - INPUT_SW1];
     }
+    if (id == INPUT_DIGITAL) return hw->has_addon ? hw->addon_digital_gpio : -1;
+    return hw->button_gpio;
+}
 
-    /* ---------- queue + ISR-service ---------- */
+int button_input_gpio(input_id_t id)
+{
+    bool active_low;
+    return profile_input(id, &active_low);
+}
+
+int button_input_pressed(input_id_t id)
+{
+    bool active_low;
+    int gpio = profile_input(id, &active_low);
+    if (gpio < 0) return -1;
+    /* Until button_driver_init configures the pin its level means nothing;
+     * after that use the polarity it was configured with at boot. */
+    if (!s_state[id].enabled) return 0;
+    return level_is_pressed(&s_state[id], gpio_get_level(gpio)) ? 1 : 0;
+}
+
+void button_inputs_configure(void)
+{
+    static bool done;
+    if (done) return;
+    done = true;
+    /* Active-low inputs get the internal pull-up. The Add-on Digital IN needs
+     * it too: the isolator does not pull up the ESP32 side. */
+    for (int i = 0; i < INPUT_COUNT; i++) {
+        bool active_low;
+        int gpio = profile_input((input_id_t)i, &active_low);
+        config_input((input_id_t)i, gpio, active_low, active_low);
+    }
+}
+
+void button_driver_init(button_cb_t cb)
+{
+    s_cb = cb;
+    button_inputs_configure();
+    const bool sw_low = s_state[INPUT_SW1].active_low;
 
     s_evt_q = xQueueCreate(16, sizeof(btn_isr_msg_t));
-    ESP_LOGI(TAG, "BD-STEP-3: xQueueCreate done q=%p", s_evt_q);
-
     esp_err_t isr_svc_err = gpio_install_isr_service(0);
-    ESP_LOGI(TAG, "BD-STEP-4: gpio_install_isr_service -> %d (0=OK)", isr_svc_err);
-
-    if (switch_gpio >= 0) {
-        gpio_isr_handler_add(switch_gpio, btn_isr,
-                             (void *)(uintptr_t)INPUT_PUSHBUTTON);
-        ESP_LOGI(TAG, "BD-STEP-5a: isr_handler_add pushbutton (GPIO%d) done", switch_gpio);
+    if (isr_svc_err != ESP_OK && isr_svc_err != ESP_ERR_INVALID_STATE) {
+        ESP_LOGE(TAG, "gpio_install_isr_service failed: %s", esp_err_to_name(isr_svc_err));
     }
 
-    if (touch_on) {
-        gpio_isr_handler_add(touch_gpio, btn_isr,
-                             (void *)(uintptr_t)INPUT_TOUCH);
-        ESP_LOGI(TAG, "BD-STEP-5b: isr_handler_add touch/addon-digital-in (GPIO%d) done",
-                 touch_gpio);
-    }
-
-    gpio_isr_handler_add(s_state[INPUT_DEVICE_BTN].gpio,
-                         btn_isr, (void *)(uintptr_t)INPUT_DEVICE_BTN);
-    ESP_LOGI(TAG, "BD-STEP-5c: isr_handler_add device_btn (GPIO%d) done",
-             s_state[INPUT_DEVICE_BTN].gpio);
-
-    for (int i = 0; i < n_extra; i++) {
-        if (!s_state[extra_ids[i]].enabled) continue;
-        gpio_isr_handler_add(extra_gpios[i], btn_isr, (void *)(uintptr_t)extra_ids[i]);
-        ESP_LOGI(TAG, "BD-STEP-5d: isr_handler_add switch_%d (GPIO%d) done", i + 2, extra_gpios[i]);
+    for (int i = 0; i < INPUT_COUNT; i++) {
+        if (!s_state[i].enabled) continue;
+        gpio_isr_handler_add(s_state[i].gpio, btn_isr, (void *)(uintptr_t)i);
+        ESP_LOGI(TAG, "input %d on GPIO%d (active-%s)", i, s_state[i].gpio,
+                 s_state[i].active_low ? "low" : "high");
     }
 
     BaseType_t btn_r = xTaskCreate(btn_task, "btn_task", 3072, NULL, 10, NULL);
-    ESP_LOGI(TAG, "BD-STEP-6: xTaskCreate btn_task -> %s",
-             btn_r == pdPASS ? "OK" : "FAIL");
-
-    ESP_LOGI(TAG, "button driver init (pushbutton=GPIO%d addon-digital-in=%s device_btn=GPIO%d)",
-             switch_gpio, touch_on ? "on" : "off",
-             s_state[INPUT_DEVICE_BTN].gpio);
+    ESP_LOGI(TAG, "button driver init: SW %s, service input %d, task %s",
+             sw_low ? "active-low (pull-up)" : "active-high",
+             (int)button_service_input(), btn_r == pdPASS ? "OK" : "FAIL");
 }

@@ -13,10 +13,12 @@ extern "C" {
  * Start the Matter stack with dynamic endpoints based on script slot configs.
  * Each non-NONE slot type creates a corresponding Matter endpoint.
  *
- * @param slot_types  Array of slot types (SCRIPT_MAX_SLOTS elements)
- * @param num_slots   Number of elements in slot_types
+ * @param slot_types     Array of slot types (SCRIPT_MAX_SLOTS elements)
+ * @param slot_channels  Relay channel (0-based) per slot, used by SLOT_TYPE_RELAY
+ * @param num_slots      Number of elements in both arrays
  */
-esp_err_t matter_start(const script_slot_type_t *slot_types, uint8_t num_slots);
+esp_err_t matter_start(const script_slot_type_t *slot_types, const uint8_t *slot_channels,
+                       uint8_t num_slots);
 
 /**
  * Get the Matter endpoint ID assigned to a script slot.
@@ -64,7 +66,8 @@ typedef enum {
 esp_err_t matter_switch_event(uint16_t endpoint_id, matter_switch_evt_t evt, uint8_t count);
 
 /* Update an Electrical Power Measurement endpoint. ch 0 = 1PM/2PM channel A,
- * ch 1 = 2PM channel B. No-op when that endpoint was not created.
+ * ch 1 = 2PM channel B, ch 0-3 = Power Strip outlets 1-4. No-op when that
+ * endpoint was not created.
  * Units: volts, amperes, watts, hertz — scaled to the Matter mV/mA/mW/mHz
  * representation internally. */
 void matter_update_power_ch(int ch, float voltage_v, float current_a,

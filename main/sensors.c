@@ -1,12 +1,12 @@
 /*
  * Sensor tasks:
- *   1) DS18B20 via dual-pin 1-Wire (PIN_ONEWIRE_TX + PIN_ONEWIRE_RX):
+ *   1) DS18B20 via dual-pin 1-Wire (ADDON_ONEWIRE_TX_GPIO + ADDON_ONEWIRE_RX_GPIO):
  *      The Shelly Plus Add-on uses an ISO7221A galvanic isolator that
  *      splits the bidirectional 1-Wire protocol into separate TX (output) and
  *      RX (input) lines. TX = GPIO9 (data out), RX = GPIO16 (data in).
  *      Every TEMP_REPORT_INT_S seconds a conversion + ReadScratchpad.
  *      Reports centi-degrees Celsius (ZCL Temperature Measurement format).
- *   2) Analog IN / occupancy (PIN_LD2410_INPUT):
+ *   2) Analog IN / occupancy (ADDON_ANALOG_GPIO):
  *      The Add-on encodes the 0–10 V analog input as a PWM duty cycle.
  *      occ_task measures the duty cycle by rapid-sampling over a 100 ms
  *      window and thresholds at 50 % to derive occupied / clear.
@@ -15,6 +15,7 @@
 #include "sensors.h"
 #include "app_config.h"
 #include "hw_config.h"
+#include "settings.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -74,8 +75,8 @@ const char *sensors_temp_error(void)
  * RX pin (GPIO16) = input:  ESP32 reads responses from the DS18B20
  * Standard 1-Wire (single-pin) does not work due to the galvanic isolation. */
 
-#define OW_TX  PIN_ONEWIRE_TX
-#define OW_RX  PIN_ONEWIRE_RX
+#define OW_TX  ADDON_ONEWIRE_TX_GPIO
+#define OW_RX  ADDON_ONEWIRE_RX_GPIO
 
 static inline void ow_tx_low(void)  { gpio_set_level(OW_TX, 0); }
 static inline void ow_tx_high(void) { gpio_set_level(OW_TX, 1); }
@@ -421,7 +422,7 @@ static int measure_duty_pct(void)
     for (int chunk = 0; chunk < OCC_SAMPLE_WINDOW_US; chunk += OCC_CHUNK_US) {
         xSemaphoreTake(s_addon_bus, portMAX_DELAY);
         for (int us = 0; us < OCC_CHUNK_US; us += OCC_SAMPLE_INTERVAL_US) {
-            if (gpio_get_level(PIN_LD2410_INPUT)) high++;
+            if (gpio_get_level(ADDON_ANALOG_GPIO)) high++;
             total++;
             esp_rom_delay_us(OCC_SAMPLE_INTERVAL_US);
         }
@@ -434,7 +435,7 @@ static int measure_duty_pct(void)
 static void occ_task(void *arg)
 {
     gpio_config_t cfg = {
-        .pin_bit_mask = (1ULL << PIN_LD2410_INPUT),
+        .pin_bit_mask = (1ULL << ADDON_ANALOG_GPIO),
         .mode         = GPIO_MODE_INPUT,
         .pull_up_en   = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_ENABLE,
@@ -473,13 +474,12 @@ void sensors_init(temp_cb_t temp_cb, occupancy_cb_t occ_cb, analog_cb_t analog_c
         return;
     }
 
-    if (g_bench_mode) {
-        /* Bench mode: skip sensor tasks so GPIO16 (U0TXD) and GPIO17 (U0RXD)
-         * remain available for UART0 serial debugging via J6 header.
-         * On the ESP32-C6, GPIO16/17 are the default UART0 pins; temp_task and
-         * occ_task reconfigure them as 1-Wire RX and GPIO input respectively,
+    if (settings_uart_console_get()) {
+        /* UART console: skip the sensor tasks so GPIO16 (U0TXD) and GPIO17
+         * (U0RXD) stay with UART0 for serial debugging via the J6 header.
+         * temp_task and occ_task reconfigure them as 1-Wire RX and GPIO input,
          * which kills serial output. GPIO9 (1-Wire TX) is also kept free. */
-        ESP_LOGW(TAG, "bench_mode ON: sensor tasks skipped (GPIO9/16/17 kept free)");
+        ESP_LOGW(TAG, "UART console ON: Add-on sensor tasks skipped (GPIO9/16/17 kept free)");
     } else {
         /* GPIO16/17 are UART0 TX/RX by default on the ESP32-C6.
          *
@@ -496,8 +496,8 @@ void sensors_init(temp_cb_t temp_cb, occupancy_cb_t occ_cb, analog_cb_t analog_c
         HP_UART_BUS_CLK_ATOMIC() {
             uart_ll_enable_bus_clock(UART_NUM_0, false);
         }
-        gpio_reset_pin(PIN_ONEWIRE_RX);    /* GPIO16 — 1-Wire RX / UART0 TX */
-        gpio_reset_pin(PIN_LD2410_INPUT);   /* GPIO17 — occupancy / UART0 RX */
+        gpio_reset_pin(OW_RX);    /* GPIO16 — 1-Wire RX / UART0 TX */
+        gpio_reset_pin(ADDON_ANALOG_GPIO);   /* GPIO17 — occupancy / UART0 RX */
 
         s_addon_bus = xSemaphoreCreateMutex();
         if (!s_addon_bus) {
@@ -556,9 +556,9 @@ size_t sensors_ow_probe(char *out, size_t out_size)
     if (!hw_profile()->has_addon) {
         return snprintf(out, out_size, "no Add-on on this hardware profile\n");
     }
-    if (g_bench_mode) {
+    if (settings_uart_console_get()) {
         return snprintf(out, out_size,
-                        "bench mode is ON: sensor tasks are not running and "
+                        "UART console is ON: sensor tasks are not running and "
                         "GPIO%d/%d are left to UART0\n", OW_TX, OW_RX);
     }
     if (s_uart0_released) {

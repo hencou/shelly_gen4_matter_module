@@ -197,18 +197,20 @@ via the Matter Temperature Measurement cluster.
 | Trigger | Periodic |
 | Period | 10000 (10 seconds) |
 
-The `input.temperature()` function returns the temperature in °C as a float.
-The `endpoint.set("measured_value", N)` expects the value in **centi-°C** (100ths of a degree),
-which is the Matter standard for temperature attributes (e.g. 2250 = 22.50°C).
+The `input.temperature()` function returns the temperature in °C as a float,
+and `endpoint.set("temperature", c)` takes °C as well (the firmware converts it
+to the 1/100 °C Matter uses).
 
 ```lua
 function run()
   local temp = input.temperature()
-  local centi = math.floor(temp * 100)
-  endpoint.set("measured_value", centi)
-  log("temp: " .. temp .. " C (" .. centi .. " centi-C)")
+  endpoint.set("temperature", temp)
+  log("temp: " .. temp .. " C")
 end
 ```
+
+Each Temperature Sensor slot is its own endpoint, so you can add several, for
+example one for the DS18B20, one for the chip and one for the NTC.
 
 To expose the **Shelly's internal (ESP32-C6) temperature** instead of the Add-on
 DS18B20, use `input.chip_temperature()` — this works on every model (also the
@@ -218,7 +220,7 @@ plain 1 Gen4 without Add-on). It returns `nil` if the sensor is unavailable:
 function run()
   local temp = input.chip_temperature()
   if temp ~= nil then
-    endpoint.set("measured_value", math.floor(temp * 100))
+    endpoint.set("temperature", temp)
     log("chip temp: " .. temp .. " C")
   end
 end
@@ -241,8 +243,8 @@ example below.
 
 > ⚠️ The Add-on sensor supply is limited to **10 mA**. Use the low-power
 > LD2410**S** variant; the regular LD2410/LD2410B/LD2410C draw far more and
-> cannot be powered from the Add-on. The Digital IN has a built-in pull-up and
-> reads *true* when pulled to GND, so an active-high OUT pin reads inverted —
+> cannot be powered from the Add-on. `input.digital()` reads *true* when the
+> Digital IN is pulled to GND, so an active-high OUT pin reads inverted —
 > invert it in Lua (`not input.digital()`) or use the sensor's active-low option.
 
 | Setting | Value |
@@ -273,7 +275,7 @@ end
 
 To expose the raw state of a wall switch or digital input as a binary sensor in
 HA, use a **Contact Sensor (BooleanState)** slot and push the input state with
-`endpoint.set("state", bool)`:
+`endpoint.set("contact", bool)`:
 
 | Setting | Value |
 |---|---|
@@ -282,7 +284,7 @@ HA, use a **Contact Sensor (BooleanState)** slot and push the input state with
 
 ```lua
 function run()
-  endpoint.set("state", input.sw())   -- or input.digital()
+  endpoint.set("contact", input.sw())   -- or input.digital()
 end
 ```
 
@@ -376,22 +378,20 @@ end
 ## 8. Multi-input script (different behavior per button)
 
 Use `input.button_id()` to distinguish which physical input triggered the event.
-This is also how a **TTP223 touch pad on the Add-on Digital IN** (`id == 1`)
+This is also how a **TTP223 touch pad on the Add-on Digital IN** (`id == "digital"`)
 becomes a second light switch: it gets the same short/long/double-press events
 as the wall switch, so a touch surface can toggle or dim a bound light.
 
-GPIOs are model-dependent (taken from the active hardware profile); the values below are the Shelly 1 Gen4 defaults.
+GPIOs are model-dependent (taken from the active hardware profile); the values below are the Shelly 1 Gen4 pins.
 
 | ID | Input | GPIO (1 Gen4) |
 |---|---|---|
-| `0` | SW (pushbutton terminal) | GPIO10 |
-| `1` | Digital IN (add-on) | GPIO18 (Add-on models only) |
-| `2` | PCB button (onboard) | GPIO4 |
-| `3` | SW2 (2nd wall switch) | 2PM Gen4 (GPIO10), i4 Gen4 (GPIO7) |
-| `4` | SW3 | i4 Gen4 only (GPIO6) |
-| `5` | SW4 | i4 Gen4 only (GPIO5) |
+| `"sw1"` | SW (pushbutton terminal) | GPIO10 |
+| `"sw2"`–`"sw4"` | SW2–SW4 | 2PM, 1L, 2L, i4 and Power Strip only |
+| `"digital"` | Digital IN (Add-on) | GPIO18 (Add-on models only) |
+| `"btn"` | PCB button (onboard) | GPIO4 |
 
-On the **i4 Gen4**, SW1 is id `0` (GPIO10).
+On the **Power Strip** the four outlet buttons are `"sw1"`–`"sw4"`.
 
 | Setting | Value |
 |---|---|
@@ -405,19 +405,19 @@ function run()
   local evt = input.button_event()
   local id = input.button_id()
 
-  if id == 0 then
+  if id == "sw1" then
     -- SW pushbutton: toggle bound lamp
     if evt == "short_press" then
       endpoint.command("toggle")
       log("SW: toggle lamp")
     end
-  elseif id == 2 then
+  elseif id == "btn" then
     -- PCB button: toggle relay
     if evt == "short_press" then
       output.relay_toggle()
       log("PCB: relay toggled")
     end
-  elseif id == 1 then
+  elseif id == "digital" then
     -- Digital IN: state-follow
     if evt == "contact_closed" then
       endpoint.command("on")
@@ -596,10 +596,10 @@ it only sends events.
 | Endpoint Type | Generic Switch, push button |
 | Trigger | On button event |
 
-One slot per input; change `my_input` per slot (i4: `0`, `3`, `4`, `5` for SW1–SW4).
+One slot per input; change `my_input` per slot (`"sw1"`–`"sw4"` on the i4).
 
 ```lua
-local my_input = 0                -- SW1
+local my_input = "sw1"
 
 function run()
   local evt = input.button_event()
@@ -640,7 +640,7 @@ push button** slot (trigger: *On button event*): each flip is reported as one
 press, so Apple Home's *Single Press* fires on every flip.
 
 ```lua
-local my_input = 0                -- SW
+local my_input = "sw1"
 
 function run()
   local evt = input.button_event()
@@ -653,7 +653,7 @@ Every flip then toggles the same automation. To switch a lamp **on and off by
 rocker position**, send opening as a double press:
 
 ```lua
-local my_input = 0                -- SW
+local my_input = "sw1"
 
 function run()
   local evt = input.button_event()
@@ -700,10 +700,10 @@ events are ignored, so a rocker left closed never reads as a long press.
 
 ### Input
 - `input.button_event()` → string or nil
-- `input.button_id()` → integer (0=SW / i4 SW1, 1=Digital IN, 2=PCB, 3=SW2 on 2PM / 1L / 2L / i4, 4=SW3 and 5=SW4 on i4; Power Strip: 2=button 1, 3–5=buttons 2–4)
-- `input.sw([n])` → boolean (raw level of SW, or of switch input `n` = 1–4; `nil` if absent)
-- `input.digital()` → boolean
-- `input.device_btn()` → boolean
+- `input.button_id()` → string: `"sw1"`–`"sw4"`, `"digital"` or `"btn"`
+- `input.sw([n])` → boolean or nil (SW1, or switch input `n` = 1–4; `true` = pressed, model polarity applied; `nil` if absent)
+- `input.digital()` → boolean or nil (`true` = Digital IN closed to GND)
+- `input.btn()` → boolean or nil (onboard button pressed)
 - `input.analog()` → integer (0–100 %)
 - `input.temperature()` → number (°C, DS18B20 Add-on)
 - `input.chip_temperature()` → number or nil (°C, ESP32-C6 internal sensor)
@@ -713,7 +713,6 @@ events are ignored, so a rocker left closed never reads as a long press.
 Relay functions take an optional 1-based channel (`1`=relay 1, `2`=relay 2 on the
 2PM, `3`/`4` on the Power Strip); omitting it targets relay 1, so existing single-relay scripts keep working.
 - `output.relay_set(on)` / `output.relay_set(ch, on)` — set relay
-- `output.relay(...)` — alias for `output.relay_set`
 - `output.relay_toggle([ch])` — toggle relay
 - `output.relay_state([ch])` → boolean
 
@@ -725,17 +724,16 @@ Relay functions take an optional 1-based channel (`1`=relay 1, `2`=relay 2 on th
   is already off is accepted by the lamp but changes nothing
 - `endpoint.command("move_to_level", {level=N, transition=T})` — N: 1–254, T: 1/10th seconds
 - `endpoint.command("stop")`
-- `endpoint.command("color_temp_set", {kelvin=K})` — colour temperature in kelvin;
-  `{mireds=N}` is accepted too, `kelvin` wins when both are given
+- `endpoint.command("color_temp_set", {kelvin=K})` — colour temperature in kelvin
 - `endpoint.command("color_temp_move", {warmer=bool, rate=N})`
 - `endpoint.command("color_temp_stop")`
 
 ### Endpoint (sensor attributes)
-- `endpoint.set("measured_value", centi_celsius)` — temperature (in 100ths of °C)
+- `endpoint.set("temperature", celsius)` — temperature (°C)
 - `endpoint.set("illuminance", lux)` — illuminance (in lux; encoded to Matter internally)
 - `endpoint.set("occupied", bool)` — occupancy
-- `endpoint.set("state", bool)` — Contact Sensor (BooleanState) state
-- `endpoint.set("on_off", bool)` — relay OnOff state
+- `endpoint.set("contact", bool)` — Contact Sensor (BooleanState) state
+- `endpoint.set("on_off", bool)` — OnOff state of the slot's own relay channel (Relay slots only)
 - `endpoint.set("power", watts)` — Electrical Power Measurement, ActivePower only (W)
 - `endpoint.set("power", { power=, voltage=, current=, frequency= })` — any subset (W / V / A / Hz)
 

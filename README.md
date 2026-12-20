@@ -124,7 +124,7 @@ relay(s), wall-switch input(s), onboard button and status LED.
 | **Shelly 1PM Mini Gen4** | GPIO10 | GPIO12 | GPIO22 | GPIO5 | — | BL0942 (UART1 TX GPIO20 / RX GPIO19, 9600 baud) | GPIO4 |
 | **Shelly EM Mini Gen4** | — | — | GPIO22 | GPIO5 | — | BL0942 with CT clamp (UART1 TX GPIO20 / RX GPIO19) | GPIO4 |
 | **Shelly Plug US Gen4** | GPIO4 | — | GPIO7 | 12 × WS2812 ring on GPIO6 | — | BL0942 (UART1 TX GPIO18 / RX GPIO19) | — |
-| **Shelly Power Strip 4 Gen4** (probe) | GPIO4 / GPIO2 / GPIO3 / GPIO1 | buttons 2–4: GPIO22 / GPIO23 / GPIO21 | button 1: GPIO20 | 12 × WS2812 ring on GPIO18 (3 per outlet) | — | 2 × ADE7953 (EU) or 2 × BL0973 (US) on SPI, logged only | GPIO0 |
+| **Shelly Power Strip 4 Gen4** (probe) | GPIO4 / GPIO2 / GPIO3 / GPIO1 | buttons 2–4: GPIO22 / GPIO23 / GPIO21 | button 1: GPIO20 | 12 × WS2812 ring on GPIO18 (3 per outlet) | — | 2 × ADE7953 (EU, one power endpoint per outlet) or 2 × BL0973 (US, logged only) on SPI | GPIO0 |
 | **Shelly 1L / 2L Gen4** | latching, via STM32 on UART1 (GPIO10/GPIO1), see [STES.md](STES.md) | GPIO6 + GPIO3 (SW1, SW2) | GPIO7 | GPIO9 | — | — | — |
 
 See [STOCK_GPIO.md](STOCK_GPIO.md) for the evidence per field. The Add-on Analog IN
@@ -145,18 +145,22 @@ shows the status LED pattern in white.
 
 The **Power Strip 4 Gen4** support is a probe build and not yet tested on
 hardware. Its pins come from community hardware measurements; the NTC, the meter
-enable pin (GPIO19) and the meter types come from the stock image. Button 1 acts
-as the onboard button (6x click for WiFi, 30 s for a factory reset), and buttons
-2–4 are `input.button_id()` 3–5. Add slots of type Relay, Relay 2, Relay 3 and
-Relay 4 for the four outlets. The ring blinks the status patterns on all LEDs;
-once online, each outlet's 3 LEDs show its relay. The two meters (ADE7953 on the
-EU model, BL0973 on the US model) are read and their raw registers logged, but
-there are no power endpoints yet.
+enable pin (GPIO19) and the meter types come from the stock image. The four
+buttons are SW1–SW4 (`input.button_id()` `"sw1"`–`"sw4"`); SW1 also does the
+30 s factory reset, as there is no separate onboard button. Add four Relay slots
+with channel 1–4 for the four outlets. The ring blinks the status patterns on all LEDs;
+once online, each outlet's 3 LEDs show its relay. On the EU model the two
+ADE7953s give each outlet its own Electrical Power Measurement endpoint
+(voltage, current, power, frequency). The scaling is a fixed starting value for
+the model, not yet checked against a known load: stock calibrates every strip in
+the factory, and those per-device values are not used yet. The US model's
+BL0973s are only read and their raw registers logged; it has no power endpoints.
 
 The polarity is the same on every model: relays are **active-high**, status LEDs
 **active-low**, the onboard button and Add-on Digital IN **active-low** (internal
-pull-up), and the wall-switch inputs **active-high** in normal operation (see
-[BENCH_MODE](#bench_mode) for the development exception).
+pull-up), and the wall-switch inputs **active-high**. Exceptions: the Power Strip
+buttons are active-low with a pull-up, and the **SW inputs with pull-up** setting
+does the same for a module on a 3.3 V bench (see [UART console and SW pull-up](#uart-console-and-sw-pull-up)).
 
 > ℹ️ **Shelly 1 Mini Gen4 is supported.** Since installing straight from the stock Shelly web UI now
 > works (see [Firmware updates](#firmware-updates)), the Mini can be flashed
@@ -215,7 +219,7 @@ supply, and the sensor logic (e.g. "presence → light on, no presence for 5 min
 
 | Add-on terminal | Typical sensor | Matter endpoint | Lua |
 |---|---|---|---|
-| **Digital IN** | TTP223 capacitive touch pad (a touch surface instead of a wall switch), reed/door contact, PIR or radar with a digital OUT such as the **HLK-LD2410S** | Contact Sensor, Occupancy Sensor, or a button that toggles/controls a bound light | `input.digital()`, `contact_closed`/`contact_open` and all button events with `input.button_id() == 1` |
+| **Digital IN** | TTP223 capacitive touch pad (a touch surface instead of a wall switch), reed/door contact, PIR or radar with a digital OUT such as the **HLK-LD2410S** | Contact Sensor, Occupancy Sensor, or a button that toggles/controls a bound light | `input.digital()`, `contact_closed`/`contact_open` and all button events with `input.button_id() == "digital"` |
 | **Analog IN** (0–10 V) | Presence sensors with an analog/PWM output, light-dependent resistors, 0–10 V process signals | Occupancy Sensor, Illuminance Sensor | `input.analog()` |
 | **DS18B20** (1-Wire) | Temperature probe, up to 1 sensor on the bus | Temperature Sensor | `input.temperature()` |
 
@@ -406,7 +410,7 @@ The physical shortcut does exactly the same: **press any button 6× rapidly**
 (within 2.5 seconds). Use that when the dashboard is unreachable over Thread.
 6× on the **PCB button** additionally hands GPIO16/17 back to the UART0 console
 right away (no reboot), so the serial log on J6 shows the WiFi window even when
-bench mode is off. The Add-on sensors (DS18B20, Analog IN) pause until the next
+the UART console setting is off. The Add-on sensors (DS18B20, Analog IN) pause until the next
 reboot; the SW polarity is not changed. Only do this with the Add-on removed.
 
 **Apply** on that tab only stores SSID, password, hostname and firmware URL — no
@@ -476,10 +480,10 @@ Via the management dashboard → **Backup** tab:
 ### Factory reset
 
 Via the web management dashboard → **Factory Reset** button, or by holding the
-**onboard PCB button for 30 seconds** (only that button — the wall-switch and
-Add-on inputs never trigger a reset; the status LED starts blinking fast when
+**onboard PCB button for 30 seconds** (only that button, or SW1 on the Power
+Strip, which has none — the other inputs never trigger a reset; the status LED starts blinking fast when
 the reset is accepted). Both wipe:
-- All NVS data (WiFi credentials, script configurations, bench mode)
+- All NVS data (WiFi credentials, script configurations, settings)
 - All Matter fabrics and commissioning data (NVS namespaces)
 
 The selected device type is wiped too, so after the reset the model is detected
@@ -551,7 +555,7 @@ factory-fresh stock unit and has to be set up again from scratch.
 |---|---|
 | **GPIO4** | PCB button — **active-low**, internal pull-up |
 | **GPIO5** | Relay output — **active-high** (high = relay closed) |
-| **GPIO10** | Pushbutton input / SW terminal — **active-high**, no internal pull (mains-referenced input circuit). In bench mode it becomes active-low with a pull-up so a plain button to GND works, see [BENCH_MODE](#bench_mode) |
+| **GPIO10** | Pushbutton input / SW terminal — **active-high**, no internal pull (mains-referenced input circuit). With **SW inputs with pull-up** on it becomes active-low with a pull-up so a plain button to GND works, see [UART console and SW pull-up](#uart-console-and-sw-pull-up) |
 | **GPIO15** | Status LED — **active-low** (low = LED on) |
 
 **Shelly Plus Add-on** (via J6 connector):
@@ -582,10 +586,10 @@ factory-fresh stock unit and has to be set up again from scratch.
 | Function | Returns | Description |
 |---|---|---|
 | `input.button_event()` | string or nil | Last button event (see events table below) |
-| `input.button_id()` | integer | Input that triggered the event: `0`=SW (SW1 on the i4), `1`=Digital IN, `2`=PCB button, `3`=SW2 (2PM / i4), `4`=SW3 (i4), `5`=SW4 (i4); on the Power Strip `2`=button 1, `3`–`5`=buttons 2–4 |
-| `input.sw([n])` | boolean or nil | Raw level of SW input (GPIO10), or of switch input `n` (1–4); `nil` when the model has no such input |
-| `input.digital()` | boolean | Current state of Digital IN (GPIO18 on the 1 Gen4) |
-| `input.device_btn()` | boolean | Current state of PCB button (GPIO4) |
+| `input.button_id()` | string | Input that triggered the event: `"sw1"`–`"sw4"`, `"digital"` (Add-on Digital IN) or `"btn"` (onboard button) |
+| `input.sw([n])` | boolean or nil | SW1, or switch input `n` (1–4): `true` = pressed / closed, with the model's polarity applied; `nil` when the model has no such input |
+| `input.digital()` | boolean or nil | Add-on Digital IN: `true` = closed to GND; `nil` without Add-on |
+| `input.btn()` | boolean or nil | Onboard button: `true` = pressed; `nil` when the model has none |
 | `input.analog()` | integer | Analog IN duty cycle 0–100 % (GPIO17) |
 | `input.temperature()` | number | DS18B20 (Add-on) temperature in °C |
 | `input.chip_temperature()` | number or nil | ESP32-C6 internal temperature in °C (all models) |
@@ -606,17 +610,17 @@ factory-fresh stock unit and has to be set up again from scratch.
 
 ### Input IDs
 
-The SW / button / Digital-IN GPIOs depend on the selected model (see the
-hardware table above). The `GPIO` column below lists the default **Shelly 1 Gen4**
-pins; the 2PM-specific pins are noted separately.
+The same names are used by `input.button_id()`, `input.sw(n)`, the dashboard
+and the log (`button id=sw1`). The GPIOs depend on the selected model (see the
+hardware table above).
 
-| ID | Input | GPIO |
+| ID | Input | Models |
 |---|---|---|
-| `0` | SW (1st wall switch) | GPIO10 (1 Gen4) — **GPIO11 on 2PM** |
-| `1` | Digital IN (add-on) | GPIO18 (1 Gen4) — **GPIO12 on 1PM, GPIO1 on 2PM** |
-| `2` | PCB button (onboard) | GPIO4 |
-| `3` | SW2 (2nd wall switch, 2PM only) | **GPIO10 on 2PM** |
-| `3`–`5` | Buttons 2–4 on the Power Strip 4 Gen4 (button 1 is `2`) | GPIO22 / GPIO23 / GPIO21 |
+| `"sw1"` | SW / SW1 | all except Plug US and EM Mini (Power Strip: button 1) |
+| `"sw2"` | SW2 | 2PM, 1L, 2L, i4, Power Strip |
+| `"sw3"`, `"sw4"` | SW3, SW4 | i4, Power Strip |
+| `"digital"` | Add-on Digital IN | 1, 1PM, 2PM Gen4 |
+| `"btn"` | onboard button | all except Power Strip |
 
 ### Output functions
 
@@ -628,7 +632,6 @@ is used.
 |---|---|
 | `output.relay_set(on)` | Set relay 1 on/off (`on` = boolean) |
 | `output.relay_set(ch, on)` | Set relay `ch` (1–4) on/off |
-| `output.relay(...)` | Alias for `output.relay_set` |
 | `output.relay_toggle([ch])` | Toggle relay `ch` (default 1) |
 | `output.relay_state([ch])` | Returns state of relay `ch` (default 1) as boolean |
 
@@ -647,7 +650,7 @@ is used.
 | `endpoint.command("off")` | Send OnOff Off |
 | `endpoint.command("move_with_onoff", {up=bool, rate=N})` | Start dimming (`up=true` sends On first; `up=false` on an off lamp does nothing) |
 | `endpoint.command("stop")` | Stop dimming |
-| `endpoint.command("color_temp_set", {mireds=N})` | Set color temperature |
+| `endpoint.command("color_temp_set", {kelvin=K})` | Set color temperature in kelvin |
 | `endpoint.command("color_temp_move", {warmer=bool, rate=N})` | Start color temp change |
 | `endpoint.command("color_temp_stop")` | Stop color temp change |
 
@@ -701,18 +704,21 @@ Three mechanisms keep that off the critical path:
 The keepalive interval is set on the Hardware tab or over HTTP; `0` disables it,
 the minimum is 60 s. Default is 600 s.
 
-## BENCH_MODE
+## UART console and SW pull-up
 
-Controls GPIO10 polarity and sensor initialization. Configurable at runtime via the management dashboard.
+Two settings on the Hardware tab, each applied at the next boot:
 
-| BENCH_MODE | GPIO10 | Sensors | Use case |
-|---|---|---|---|
-| **0** | Active-high (230V optocoupler) | Active | Production |
-| **1** (default) | Active-low + pull-up | Skipped (UART0 stays active) | Development |
+| Setting | ON | Use case |
+|---|---|---|
+| **UART console** | Add-on sensor tasks are skipped, so GPIO16/17 stay with UART0 for the serial log on J6 | Debugging over UART on a model with an Add-on |
+| **SW inputs with pull-up** | SW inputs get the internal pull-up and a contact to GND counts as pressed | A module on a 3.3 V bench with a plain button instead of mains |
 
-To get the serial log without switching bench mode (for example when the
-dashboard cannot be reached), press the **PCB button 6×**: UART0 comes back
-immediately and stays until the next reboot, see [Switch to WiFi for faster management](#switch-to-wifi-for-faster-management).
+Both are off by default. A unit that had the old bench mode on gets both on after
+the update to 1.7.5, so it behaves as before.
+
+To get the serial log without a reboot (for example when the dashboard cannot be
+reached), press the **PCB button 6×**: UART0 comes back immediately and stays
+until the next reboot, see [Switch to WiFi for faster management](#switch-to-wifi-for-faster-management).
 
 ## Build + flash
 
@@ -726,7 +732,7 @@ shelly_gen4_matter_module/
 ├── CMakeLists.txt
 ├── sdkconfig.defaults
 ├── main/
-│   ├── app_config.h        # pins, timings, BENCH_MODE
+│   ├── app_config.h        # timings, input IDs
 │   ├── app_main.cpp        # boot sequence, smart boot logic
 │   ├── matter_device.cpp   # dynamic endpoint creation + command emit
 │   ├── script_engine.c     # Lua 5.4 scripting engine

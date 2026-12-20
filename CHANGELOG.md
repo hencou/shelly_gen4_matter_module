@@ -5,6 +5,55 @@ every version are on the [Releases page](https://github.com/hencou/shelly_gen4_m
 The Matter `SoftwareVersion` is bumped with every release so controllers offer
 the update over Matter OTA.
 
+## 1.7.5 — 2026-12-15
+
+Cleanup release: one naming scheme for inputs, relays and Lua units. Slots,
+endpoint IDs, settings and backups from 1.7.4 are converted automatically, so
+pairings and bindings stay. **Some Lua scripts need a one-line edit**; the log
+shows `slot N: check the script: ...` at boot for each one.
+
+- **Lua changes (scripts are not rewritten):**
+  - `input.button_id()` returns a name: `"sw1"`–`"sw4"`, `"digital"` (Add-on
+    Digital IN) or `"btn"` (onboard button) instead of 0–5. `id == 0` becomes
+    `id == "sw1"`, `id == 1` becomes `id == "digital"`, `id == 2` becomes
+    `id == "btn"`, `3`–`5` become `"sw2"`–`"sw4"`.
+  - `endpoint.set("temperature", celsius)` replaces
+    `endpoint.set("measured_value", centi)`:
+    `endpoint.set("temperature", input.temperature())`.
+  - `color_temp_set` takes `{kelvin=K}` only (`{mireds=370}` = `{kelvin=2700}`).
+  - `endpoint.set("contact", b)` replaces `endpoint.set("state", b)`.
+  - `input.btn()` replaces `input.device_btn()`; `output.relay()` is gone, use
+    `output.relay_set()`.
+  - `input.sw(n)` and `input.digital()` return the logical state (`true` =
+    pressed / closed) instead of the raw pin level, `nil` when the model lacks
+    the input.
+  - `endpoint.set("on_off")` updates the slot's own relay channel instead of
+    always relay 1.
+- **One Relay slot type with a channel.** Relay 2, 3 and 4 slots become Relay
+  with channel 2, 3 or 4 (same endpoint ID). The dashboard only offers the
+  channels the model has.
+- **Bench mode is replaced by two settings:** *UART console* (Add-on sensor
+  tasks off so GPIO16/17 stay with UART0) and *SW inputs with pull-up* (for a
+  module on a 3.3 V bench). A unit with bench mode on gets both on.
+- **Power Strip:** the four buttons are SW1–SW4. The dashboard and `input.sw(n)`
+  now show buttons 2–4 correctly (they read inverted). SW1 does the 30 s factory
+  reset. The dashboard's meter readout no longer mixes values from two readings.
+- **Power Strip EU: power endpoints.** The two ADE7953s are read every second
+  and each outlet gets an Electrical Power Measurement endpoint (voltage,
+  current, power, frequency; energy in RAM on the dashboard). The scaling is a
+  fixed starting value for the model (26000 counts/V, 100000 counts/A, power
+  derived from both) and not yet checked on hardware; outlet n is meter n/2,
+  channel A or B. The US model (BL0973) still only logs raw registers.
+- **Status LED:** an OTA started right after the first commissioning keeps its
+  fast blink instead of switching to the heartbeat.
+- **Settings and backups:** WiFi, hostname, SRP, WiFi mode and keepalive move
+  from the NVS namespace `ota` to `settings` at the first boot. Backups are now
+  version 5 and also hold the WiFi mode, keepalive, UART console and SW pull-up;
+  version 4 backups still restore, with old slot types converted.
+- **Code:** hardware profiles use relay and switch arrays, `ota.c` is split
+  into `settings.c`, `wifi_coex.c` and `ota.c`, and the unused Kconfig pins are
+  removed.
+
 ## 1.7.4 — 2026-12-15
 
 - **Shelly Power Strip 4 Gen4 probe** (EU `S4PL-00416EU` and US

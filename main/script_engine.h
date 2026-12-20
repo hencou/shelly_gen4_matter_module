@@ -24,24 +24,26 @@ extern "C" {
 #define SCRIPT_MAX_SIZE     4000   /* max bytes per script incl. NUL (NVS string limit) */
 #define SCRIPT_NAME_LEN     32
 
-/* Endpoint types that can be created dynamically */
+/* Endpoint types that can be created dynamically. The numbers are stored in
+ * NVS and in backups, so they never change; LEGACY values are only read from
+ * configurations of 1.7.4 and older and converted by script_slot_migrate(). */
 typedef enum {
-    SLOT_TYPE_NONE = 0,
-    SLOT_TYPE_ONOFF_TOGGLE,       /* OnOff + LevelControl + ColorControl Client */
-    SLOT_TYPE_ONOFF_STATE,        /* OnOff Client — sends On/Off following input state */
-    SLOT_TYPE_DIMMER,             /* (deprecated — use ONOFF_TOGGLE instead) */
-    SLOT_TYPE_OCCUPANCY,          /* OccupancySensing Server — reports to HA */
-    SLOT_TYPE_ILLUMINANCE,        /* IlluminanceMeasurement Server — reports to HA */
-    SLOT_TYPE_TEMPERATURE,        /* TemperatureMeasurement Server — reports to HA */
-    SLOT_TYPE_RELAY,              /* OnOff Light Server — controls internal relay (ch 1) */
-    SLOT_TYPE_RELAY2,             /* OnOff Light Server — controls internal relay 2 (2PM) */
-    SLOT_TYPE_CONTACT,            /* BooleanState Server — binary/contact state set from Lua */
-    SLOT_TYPE_POWER,              /* ElectricalPowerMeasurement Server — power/voltage/current set from Lua */
-    SLOT_TYPE_GENERIC_SWITCH,     /* Switch Server (momentary) + OnOff/Level/Color Client — button events from Lua */
-    SLOT_TYPE_GENERIC_SWITCH_LATCHING, /* Switch Server (latching) + OnOff/Level/Color Client */
-    SLOT_TYPE_GENERIC_SWITCH_ROCKER,   /* Switch Server (momentary), each rocker flip is one press */
-    SLOT_TYPE_RELAY3,             /* OnOff Light Server — controls internal relay 3 (Power Strip) */
-    SLOT_TYPE_RELAY4,             /* OnOff Light Server — controls internal relay 4 (Power Strip) */
+    SLOT_TYPE_NONE                    = 0,
+    SLOT_TYPE_ONOFF_TOGGLE            = 1,  /* OnOff + LevelControl + ColorControl Client */
+    SLOT_TYPE_ONOFF_STATE             = 2,  /* OnOff Client — sends On/Off following input state */
+    SLOT_TYPE_LEGACY_DIMMER           = 3,  /* -> ONOFF_TOGGLE */
+    SLOT_TYPE_OCCUPANCY               = 4,  /* OccupancySensing Server */
+    SLOT_TYPE_ILLUMINANCE             = 5,  /* IlluminanceMeasurement Server */
+    SLOT_TYPE_TEMPERATURE             = 6,  /* TemperatureMeasurement Server */
+    SLOT_TYPE_RELAY                   = 7,  /* OnOff Light Server — relay `channel` */
+    SLOT_TYPE_LEGACY_RELAY2           = 8,  /* -> RELAY channel 2 */
+    SLOT_TYPE_CONTACT                 = 9,  /* BooleanState Server */
+    SLOT_TYPE_POWER                   = 10, /* ElectricalPowerMeasurement Server, values from Lua */
+    SLOT_TYPE_GENERIC_SWITCH          = 11, /* Switch Server (momentary) + OnOff/Level/Color Client */
+    SLOT_TYPE_GENERIC_SWITCH_LATCHING = 12, /* Switch Server (latching) + OnOff/Level/Color Client */
+    SLOT_TYPE_GENERIC_SWITCH_ROCKER   = 13, /* Switch Server (momentary), each rocker flip is one press */
+    SLOT_TYPE_LEGACY_RELAY3           = 14, /* -> RELAY channel 3 */
+    SLOT_TYPE_LEGACY_RELAY4           = 15, /* -> RELAY channel 4 */
 } script_slot_type_t;
 
 /* Script execution trigger */
@@ -56,13 +58,20 @@ typedef struct {
     script_slot_type_t type;
     script_trigger_t trigger;
     uint16_t period_ms;           /* for TRIGGER_PERIODIC */
+    uint8_t channel;              /* relay channel, 0-based (SLOT_TYPE_RELAY) */
     char name[SCRIPT_NAME_LEN];   /* user-friendly name */
     char script[SCRIPT_MAX_SIZE]; /* Lua source code */
 } script_slot_config_t;
 
-/* Load only slot types from NVS (lightweight, call BEFORE matter_start).
- * Fills types[0..max_slots-1] with SLOT_TYPE_NONE for unconfigured slots. */
-esp_err_t script_engine_load_slot_types(script_slot_type_t *types, uint8_t max_slots);
+/* Convert a 1.7.4-or-older slot type to the current one (Dimmer -> Toggle,
+ * Relay 2/3/4 -> Relay with channel). Returns true when it changed. */
+bool script_slot_migrate(script_slot_type_t *type, uint8_t *channel);
+
+/* Load only slot types and relay channels from NVS (lightweight, call BEFORE
+ * matter_start), converting and saving old slot types on the way.
+ * Fills types[] with SLOT_TYPE_NONE for unconfigured slots. */
+esp_err_t script_engine_load_slot_types(script_slot_type_t *types, uint8_t *channels,
+                                        uint8_t max_slots);
 
 /* Initialize the script engine (call after matter_start) */
 esp_err_t script_engine_init(void);

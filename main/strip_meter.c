@@ -1,5 +1,5 @@
 /*
- * Power Strip 4 Gen4 meter probe — see strip_meter.h.
+ * Power Strip 4 Gen4 meters — see strip_meter.h.
  *
  * ADE7953 over SPI: send the 16-bit register address (MSB first) and a command
  * byte (0x80 read, 0x00 write), then the data MSB first. The register width
@@ -11,19 +11,27 @@
  *
  * The stock image drives GPIO19 high before the meters start and reads the IRQ
  * lines on GPIO5/GPIO6, while community hardware measurements list GPIO6/GPIO7.
- * This probe polls the meters and only logs the level of GPIO5, GPIO6 and GPIO7
+ * The driver polls the meters and only logs the level of GPIO5, GPIO6 and GPIO7
  * so a hardware test can tell which pins really carry the IRQs.
+ *
+ * ADE7953 scaling: VRMS/IRMS read 9032007 and AWATT 4862401 at full-scale
+ * inputs (datasheet), so counts per watt follow from counts per volt and per
+ * amp. Outlet n is meter n/2, channel A (even n) or B (odd n); this mapping is
+ * not yet confirmed on hardware.
  */
 
 #include "strip_meter.h"
 #include "hw_config.h"
 #include "relay.h"
+#include "stock_fw.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include "driver/gpio.h"
 #include "driver/spi_master.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
@@ -33,7 +41,9 @@ static const char *TAG = "strip_meter";
 #define N_METERS         2
 #define ADE_HZ           1000000
 #define BL_HZ            700000
-#define POLL_MS          10000
+#define ADE_POLL_MS      1000
+#define LOG_EVERY        10      /* ADE polls between log lines */
+#define BL_POLL_MS       30000
 #define BL_DUMP_REGS     0x20
 
 /* ADE7953 registers */
@@ -47,6 +57,8 @@ static const char *TAG = "strip_meter";
 #define ADE_IRMSB    0x21B
 #define ADE_VRMS     0x21C
 #define ADE_FCLK     223750.0f
+#define ADE_RMS_FS   9032007.0f
+#define ADE_WATT_FS  4862401.0f
 
 #define BL_READ      0x82
 #define BL_WRITE     0x81
@@ -64,6 +76,14 @@ static chip_t s_chip = CHIP_NONE;
 static spi_device_handle_t s_dev[N_METERS];
 static bool s_present[N_METERS];
 static ade_sample_t s_last[N_METERS];
+static power_meter_reading_t s_outlet[STRIP_OUTLETS];
+static bool s_outlet_valid[STRIP_OUTLETS];
+/* s_last/s_outlet are written by strip_task and read by the dashboard (httpd task). */
+static portMUX_TYPE s_last_mux = portMUX_INITIALIZER_UNLOCKED;
+static strip_meter_cb_t s_cb;
+static float s_vref, s_iref, s_pref;          /* counts per V / A / W */
+static double s_energy_wh[STRIP_OUTLETS];      /* RAM only, resets on reboot */
+static int64_t s_last_us;
 static int s_irq_pins[] = { 5, 6, 7 };
 
 static esp_err_t add_devices(int mode, int hz)
@@ -144,7 +164,7 @@ static void ade_setup(int m)
     ade_write(m, ADE_CONFIG, 2, 0x0030);
 }
 
-static void ade_poll(int m)
+static void ade_poll(int m, bool log)
 {
     ade_sample_t s = { 0 };
     uint32_t aw = 0, bw = 0;
@@ -156,15 +176,61 @@ static void ade_poll(int m)
            ade_read(m, ADE_PERIOD, 2, &s.period);
     s.watt_a = sext24(aw);
     s.watt_b = sext24(bw);
+    taskENTER_CRITICAL(&s_last_mux);
     s_last[m] = s;
+    taskEXIT_CRITICAL(&s_last_mux);
     if (!s.ok) {
-        ESP_LOGW(TAG, "meter %d: SPI read failed", m);
+        if (log) ESP_LOGW(TAG, "meter %d: SPI read failed", m);
         return;
     }
+    if (!log) return;
     float f = s.period ? ADE_FCLK / (float)(s.period + 1) : 0.0f;
     ESP_LOGI(TAG, "meter %d raw: VRMS=%lu IRMSA=%lu IRMSB=%lu AWATT=%ld BWATT=%ld PERIOD=%lu (%.2f Hz)",
              m, (unsigned long)s.vrms, (unsigned long)s.irms_a, (unsigned long)s.irms_b,
              (long)s.watt_a, (long)s.watt_b, (unsigned long)s.period, f);
+}
+
+/* Outlet n -> meter n/2, channel A (even) or B (odd). */
+static void ade_publish(bool log)
+{
+    ade_sample_t last[N_METERS];
+    taskENTER_CRITICAL(&s_last_mux);
+    memcpy(last, s_last, sizeof(last));
+    taskEXIT_CRITICAL(&s_last_mux);
+
+    int64_t now = esp_timer_get_time();
+    double hours = s_last_us ? (double)(now - s_last_us) / 3.6e9 : 0.0;
+    s_last_us = now;
+
+    power_meter_reading_t r[STRIP_OUTLETS] = { 0 };
+    for (int n = 0; n < STRIP_OUTLETS; n++) {
+        const ade_sample_t *a = &last[n / 2];
+        if (!s_present[n / 2] || !a->ok) continue;
+        bool chb = n & 1;
+        r[n].voltage_v = (float)a->vrms / s_vref;
+        r[n].current_a = (float)(chb ? a->irms_b : a->irms_a) / s_iref;
+        /* Outlets only draw power; the sign depends on the shunt wiring. */
+        r[n].power_w = fabsf((float)(chb ? a->watt_b : a->watt_a)) / s_pref;
+        r[n].frequency_hz = a->period ? ADE_FCLK / (float)(a->period + 1) : 0.0f;
+        s_energy_wh[n] += (double)r[n].power_w * hours;
+        r[n].energy_wh = (float)s_energy_wh[n];
+        r[n].valid = true;
+    }
+
+    taskENTER_CRITICAL(&s_last_mux);
+    for (int n = 0; n < STRIP_OUTLETS; n++) {
+        s_outlet[n] = r[n];
+        s_outlet_valid[n] = r[n].valid;
+    }
+    taskEXIT_CRITICAL(&s_last_mux);
+
+    for (int n = 0; n < STRIP_OUTLETS; n++) {
+        if (!r[n].valid) continue;
+        if (log) ESP_LOGI(TAG, "outlet %d: U=%.1fV I=%.3fA P=%.1fW E=%.1fWh f=%.2fHz", n + 1,
+                          r[n].voltage_v, r[n].current_a, r[n].power_w, r[n].energy_wh,
+                          r[n].frequency_hz);
+        if (s_cb) s_cb(n, &r[n]);
+    }
 }
 
 /* ---- BL0973 ---- */
@@ -218,20 +284,41 @@ static void log_irq_levels(void)
 
 static void strip_task(void *arg)
 {
-    for (;;) {
-        log_irq_levels();
-        for (int m = 0; m < N_METERS; m++) {
-            if (!s_present[m]) continue;
-            if (s_chip == CHIP_ADE7953) ade_poll(m);
-            else bl_poll(m);
+    for (unsigned tick = 0;; tick++) {
+        if (s_chip == CHIP_ADE7953) {
+            bool log = tick % LOG_EVERY == 0;
+            if (log) log_irq_levels();
+            for (int m = 0; m < N_METERS; m++) if (s_present[m]) ade_poll(m, log);
+            ade_publish(log);
+            vTaskDelay(pdMS_TO_TICKS(ADE_POLL_MS));
+        } else {
+            log_irq_levels();
+            for (int m = 0; m < N_METERS; m++) if (s_present[m]) bl_poll(m);
+            vTaskDelay(pdMS_TO_TICKS(BL_POLL_MS));
         }
-        vTaskDelay(pdMS_TO_TICKS(s_chip == CHIP_BL0973 ? 3 * POLL_MS : POLL_MS));
     }
 }
 
-esp_err_t strip_meter_init(void)
+int strip_meter_outlets(void)
+{
+    static int s_outlets = -1;
+    if (s_outlets < 0) {
+        /* Only the EU model (ADE7953) is scaled; an unreadable model gets no
+         * endpoints rather than four that a BL0973 would never update. */
+        char model[48] = "";
+        bool eu = stock_fw_read_model(model, sizeof(model)) == ESP_OK && strstr(model, "EU");
+        s_outlets = eu ? STRIP_OUTLETS : 0;
+    }
+    return s_outlets;
+}
+
+esp_err_t strip_meter_init(strip_meter_cb_t cb)
 {
     const hw_profile_t *hw = hw_profile();
+    s_cb = cb;
+    s_vref = hw->pm_uref;
+    s_iref = hw->pm_iref;
+    s_pref = ADE_WATT_FS * s_vref * s_iref / (ADE_RMS_FS * ADE_RMS_FS);
 
     if (hw->pm_enable_gpio >= 0) {
         gpio_hold_dis(hw->pm_enable_gpio);
@@ -291,17 +378,37 @@ esp_err_t strip_meter_init(void)
     return found ? ESP_OK : ESP_ERR_NOT_FOUND;
 }
 
+bool strip_meter_get(int outlet, power_meter_reading_t *out)
+{
+    if (outlet < 0 || outlet >= STRIP_OUTLETS || !out) return false;
+    taskENTER_CRITICAL(&s_last_mux);
+    bool ok = s_outlet_valid[outlet];
+    *out = s_outlet[outlet];
+    taskEXIT_CRITICAL(&s_last_mux);
+    return ok;
+}
+
 void strip_meter_status(char *buf, size_t len)
 {
     if (s_chip == CHIP_NONE) {
-        snprintf(buf, len, "probe: no ADE7953/BL0973 found on SPI (see log)");
+        snprintf(buf, len, "no ADE7953/BL0973 found on SPI (see log)");
     } else if (s_chip == CHIP_BL0973) {
         snprintf(buf, len, "probe: BL0973 meter 0 %s, meter 1 %s, raw registers in the log",
                  s_present[0] ? "found" : "missing", s_present[1] ? "found" : "missing");
     } else {
-        snprintf(buf, len, "probe (raw, uncalibrated): M0 V=%lu IA=%lu IB=%lu | M1 V=%lu IA=%lu IB=%lu",
-                 (unsigned long)s_last[0].vrms, (unsigned long)s_last[0].irms_a,
-                 (unsigned long)s_last[0].irms_b, (unsigned long)s_last[1].vrms,
-                 (unsigned long)s_last[1].irms_a, (unsigned long)s_last[1].irms_b);
+        power_meter_reading_t r[STRIP_OUTLETS];
+        bool ok[STRIP_OUTLETS], any = false;
+        for (int n = 0; n < STRIP_OUTLETS; n++) any |= ok[n] = strip_meter_get(n, &r[n]);
+        if (!any) {
+            snprintf(buf, len, "waiting for ADE7953...");
+            return;
+        }
+        int n0 = ok[0] ? 0 : ok[1] ? 1 : ok[2] ? 2 : 3;
+        int pos = snprintf(buf, len, "%.1f V, %.2f Hz", r[n0].voltage_v, r[n0].frequency_hz);
+        for (int n = 0; n < STRIP_OUTLETS && pos > 0 && (size_t)pos < len; n++) {
+            if (ok[n]) pos += snprintf(buf + pos, len - pos, " | %d: %.3f A %.1f W %.1f Wh",
+                                       n + 1, r[n].current_a, r[n].power_w, r[n].energy_wh);
+            else pos += snprintf(buf + pos, len - pos, " | %d: -", n + 1);
+        }
     }
 }
