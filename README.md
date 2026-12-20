@@ -1,4 +1,4 @@
-# Shelly Gen4 Matter Module — open-source Matter over Thread firmware for Shelly 1 Gen4, 1 Mini Gen4, 1PM Gen4, 1PM Mini Gen4, 2PM Gen4, i4 Gen4, 1L/2L Gen4, EM Mini Gen4, Plug US Gen4 and Power Strip 4 Gen4 (probe)
+# Shelly Gen4 Matter Module — open-source Matter over Thread firmware for Shelly 1 Gen4, 1 Mini Gen4, 1PM Gen4, 1PM Mini Gen4, 2PM Gen4, i4 Gen4, 1L/2L Gen4, EM Mini Gen4, Plug US Gen4 and Power Strip 4 Gen4
 
 [![Latest release](https://img.shields.io/github/v/release/hencou/shelly_gen4_matter_module?label=release)](https://github.com/hencou/shelly_gen4_matter_module/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
