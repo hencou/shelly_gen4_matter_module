@@ -185,6 +185,9 @@ static const hw_profile_t s_profiles[HW_TYPE_COUNT] = {
         .pm_i2c_sda = -1, .pm_i2c_scl = -1, .pm_i2c_irq = -1,
         .pm_spi_sclk = 13, .pm_spi_mosi = 11, .pm_spi_miso = 12,
         .pm_spi_cs0 = 15, .pm_spi_cs1 = 10, .pm_enable_gpio = 19,
+        /* ADE7953 (EU) counts per volt / per amp: fixed starting values, not
+         * calibrated on a strip yet. Stock uses per-device factory values. */
+        .pm_uref = 26000.0f, .pm_iref = 100000.0f,
         .ntc_gpio = 0, .ntc_beta = 3950.0f,
     },
 };

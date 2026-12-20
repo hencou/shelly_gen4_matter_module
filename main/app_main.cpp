@@ -255,6 +255,12 @@ extern "C" void on_power_ade(const power_meter_reading_t *a, const power_meter_r
     matter_update_power_ch(1, b->voltage_v, b->current_a, b->power_w, b->frequency_hz);
 }
 
+/* Power Strip: one reading per outlet (0-based). */
+extern "C" void on_power_strip(int outlet, const power_meter_reading_t *r)
+{
+    matter_update_power_ch(outlet, r->voltage_v, r->current_a, r->power_w, r->frequency_hz);
+}
+
 extern "C" void app_main(void)
 {
     /* Mirror ESP_LOG into RAM before anything else logs, so the management page
@@ -413,7 +419,7 @@ extern "C" void app_main(void)
         power_meter_init(hw_profile()->pm_uart_tx, hw_profile()->pm_uart_rx, on_power);
         ESP_LOGI(TAG, "BOOT-STEP: power_meter_init (BL0942) done");
     } else if (hw_profile()->pm_type == PM_STRIP_SPI) {
-        strip_meter_init();
+        strip_meter_init(on_power_strip);
         ESP_LOGI(TAG, "BOOT-STEP: strip_meter_init done");
     } else if (hw_profile()->pm_type == PM_ADE7953) {
         ade7953_init(hw_profile()->pm_i2c_sda, hw_profile()->pm_i2c_scl,

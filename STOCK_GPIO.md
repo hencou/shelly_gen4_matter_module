@@ -110,6 +110,15 @@ From the stock image:
   mode 1 at 700 kHz. BL0973 frames: read = `0x82, reg` then 3 data bytes and a
   checksum, write = `0x81, reg, 3 data bytes, checksum`, checksum =
   `~(cmd + reg + data)`.
+- **Calibration is per device, not in the image.** Stock has gains per meter
+  and channel (`calib.gains0/1`: `avgain`, `aigain`, `awgain`, `bvgain`,
+  `bigain`, `bwgain`, `phcala`, `phcalb`) with the factory data and writes them
+  into the ADE7953 gain registers, plus scale and offset settings per meter
+  (`ade7953_0/1`: `voltage_scale`, `current_scale_0/1`, `apower_scale_0/1`, ...;
+  `bl0973_0/1`: `voltage_scale`, `current_scale`, `power_scale_a/b`, ...). The
+  image holds no default values for them, so this firmware uses a fixed
+  starting value per model until a strip backup or a known-load measurement is
+  available.
 
 ### Shelly 1L Gen4 / 2L Gen4
 

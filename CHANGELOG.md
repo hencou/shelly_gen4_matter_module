@@ -38,6 +38,12 @@ shows `slot N: check the script: ...` at boot for each one.
 - **Power Strip:** the four buttons are SW1–SW4. The dashboard and `input.sw(n)`
   now show buttons 2–4 correctly (they read inverted). SW1 does the 30 s factory
   reset. The dashboard's meter readout no longer mixes values from two readings.
+- **Power Strip EU: power endpoints.** The two ADE7953s are read every second
+  and each outlet gets an Electrical Power Measurement endpoint (voltage,
+  current, power, frequency; energy in RAM on the dashboard). The scaling is a
+  fixed starting value for the model (26000 counts/V, 100000 counts/A, power
+  derived from both) and not yet checked on hardware; outlet n is meter n/2,
+  channel A or B. The US model (BL0973) still only logs raw registers.
 - **Status LED:** an OTA started right after the first commissioning keeps its
   fast blink instead of switching to the heartbeat.
 - **Settings and backups:** WiFi, hostname, SRP, WiFi mode and keepalive move

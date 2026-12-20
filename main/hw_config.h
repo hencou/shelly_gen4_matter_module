@@ -42,8 +42,8 @@ typedef enum {
     PM_NONE    = 0,
     PM_BL0942  = 1,   /* single-channel, UART (1PM Gen4) */
     PM_ADE7953 = 2,   /* dual-channel, I2C (2PM Gen4) */
-    PM_STRIP_SPI = 3, /* two meter ICs on SPI (Power Strip 4 Gen4): ADE7953 (EU) or
-                       * BL0973 (US); probe only, registers are logged */
+    PM_STRIP_SPI = 3, /* two meter ICs on SPI (Power Strip 4 Gen4): ADE7953 (EU),
+                       * one channel per outlet, or BL0973 (US), registers logged only */
 } pm_kind_t;
 
 #define HW_MAX_RELAYS   4
@@ -79,7 +79,8 @@ typedef struct {
     pm_kind_t pm_type;       /* which meter IC (PM_NONE = no meter) */
     int pm_uart_tx;          /* BL0942 UART TX (PM_BL0942) */
     int pm_uart_rx;          /* BL0942 UART RX (PM_BL0942) */
-    float pm_uref, pm_iref;  /* BL0942 voltage/current scaling, 0 = reference-design default */
+    float pm_uref, pm_iref;  /* meter counts per volt / per amp (BL0942: 0 = reference-design
+                              * default; PM_STRIP_SPI: ADE7953 on the EU strip) */
     int pm_i2c_sda;          /* ADE7953 I2C SDA (PM_ADE7953) */
     int pm_i2c_scl;          /* ADE7953 I2C SCL (PM_ADE7953) */
     int pm_i2c_irq;          /* ADE7953 IRQ (-1 = unused) */

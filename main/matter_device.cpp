@@ -25,6 +25,7 @@ extern "C" {
 #include "app_config.h"
 #include "hw_config.h"
 #include "relay.h"
+#include "strip_meter.h"
 #include "ota.h"
 #include "settings.h"
 #include "wifi_coex.h"
@@ -141,7 +142,7 @@ static void shelly_ota_apply_handler(const chip::DeviceLayer::ChipDeviceEvent *e
 static uint16_t s_slot_endpoints[SCRIPT_MAX_SLOTS] = {0};
 
 /* Electrical Power Measurement endpoint (Shelly 1PM Gen4 only; 0 = not present) */
-static uint16_t s_pm_endpoint[2] = { 0, 0 };   /* [0]=ch A, [1]=ch B (2PM) */
+static uint16_t s_pm_endpoint[4];   /* 1PM: [0]; 2PM: [0]=ch A, [1]=ch B; Power Strip: outlets 1-4 */
 static script_slot_type_t s_slot_types[SCRIPT_MAX_SLOTS] = {SLOT_TYPE_NONE};
 static uint8_t s_slot_channels[SCRIPT_MAX_SLOTS] = {0};
 static uint8_t s_num_slots = 0;
@@ -1327,7 +1328,7 @@ static void write_power_attrs(uint16_t ep, float voltage_v, float current_a,
 extern "C" void matter_update_power_ch(int ch, float voltage_v, float current_a,
                                        float power_w, float frequency_hz)
 {
-    if (ch < 0 || ch > 1 || !s_pm_endpoint[ch]) return;
+    if (ch < 0 || ch >= (int)(sizeof(s_pm_endpoint) / sizeof(s_pm_endpoint[0])) || !s_pm_endpoint[ch]) return;
     write_power_attrs(s_pm_endpoint[ch], voltage_v, current_a, power_w, frequency_hz);
 }
 
@@ -2482,13 +2483,19 @@ extern "C" esp_err_t matter_start(const script_slot_type_t *slot_types,
 
     /* Electrical Power Measurement endpoint(s) — on PM hardware.
      * 1PM Gen4 (BL0942): one channel. 2PM Gen4 (ADE7953): two channels.
+     * Power Strip: one per outlet on the EU model, none on the US model.
      * electrical_sensor::create sets up descriptor + power_topology +
      * electrical_power_measurement (with the mandatory ActivePower attribute).
      * The optional Voltage/ActiveCurrent/Frequency attributes are added here so
      * matter_update_power_ch() can report them. */
-    /* The Power Strip meters are only probed and logged so far (strip_meter.c). */
-    if (hw_profile()->pm_type != PM_NONE && hw_profile()->pm_type != PM_STRIP_SPI) {
-        int pm_channels = (hw_profile()->pm_type == PM_ADE7953) ? 2 : 1;
+    {
+        int pm_channels = 0;
+        switch (hw_profile()->pm_type) {
+        case PM_BL0942:    pm_channels = 1; break;
+        case PM_ADE7953:   pm_channels = 2; break;
+        case PM_STRIP_SPI: pm_channels = strip_meter_outlets(); break;
+        default:           break;
+        }
         for (int ch = 0; ch < pm_channels; ch++) {
             electrical_sensor::config_t pm_cfg;
             endpoint_t *pm_ep = electrical_sensor::create(node, &pm_cfg, ENDPOINT_FLAG_NONE, NULL);
