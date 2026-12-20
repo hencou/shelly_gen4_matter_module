@@ -124,7 +124,7 @@ relay(s), wall-switch input(s), onboard button and status LED.
 | **Shelly 1PM Mini Gen4** | GPIO10 | GPIO12 | GPIO22 | GPIO5 | — | BL0942 (UART1 TX GPIO20 / RX GPIO19, 9600 baud) | GPIO4 |
 | **Shelly EM Mini Gen4** | — | — | GPIO22 | GPIO5 | — | BL0942 with CT clamp (UART1 TX GPIO20 / RX GPIO19) | GPIO4 |
 | **Shelly Plug US Gen4** | GPIO4 | — | GPIO7 | 12 × WS2812 ring on GPIO6 | — | BL0942 (UART1 TX GPIO18 / RX GPIO19) | — |
-| **Shelly Power Strip 4 Gen4** (probe) | GPIO4 / GPIO2 / GPIO3 / GPIO1 | buttons 2–4: GPIO22 / GPIO23 / GPIO21 | button 1: GPIO20 | 12 × WS2812 ring on GPIO18 (3 per outlet) | — | 2 × ADE7953 (EU, one power endpoint per outlet) or 2 × BL0973 (US, logged only) on SPI | GPIO0 |
+| **Shelly Power Strip 4 Gen4** | GPIO4 / GPIO2 / GPIO3 / GPIO1 | buttons 2–4: GPIO22 / GPIO23 / GPIO21 | button 1: GPIO20 | 12 × WS2812 ring on GPIO18 (3 per outlet) | — | 2 × ADE7953 (EU, one power endpoint per outlet) or 2 × BL0973 (US, logged only) on SPI | GPIO0 |
 | **Shelly 1L / 2L Gen4** | latching, via STM32 on UART1 (GPIO10/GPIO1), see [STES.md](STES.md) | GPIO6 + GPIO3 (SW1, SW2) | GPIO7 | GPIO9 | — | — | — |
 
 See [STOCK_GPIO.md](STOCK_GPIO.md) for the evidence per field. The Add-on Analog IN
@@ -143,7 +143,7 @@ tested with this firmware. The EM Mini has a smaller stock app slot (2.94 MB)
 and fs slot; its install zip is sized for that. On the Plug US the LED ring
 shows the status LED pattern in white.
 
-The **Power Strip 4 Gen4** support is a probe build and not yet tested on
+The **Power  4 Gen4** support is a probe build and not yet tested on
 hardware. Its pins come from community hardware measurements; the NTC, the meter
 enable pin (GPIO19) and the meter types come from the stock image. The four
 buttons are SW1–SW4 (`input.button_id()` `"sw1"`–`"sw4"`); SW1 also does the
@@ -152,7 +152,7 @@ with channel 1–4 for the four outlets. The ring blinks the status patterns on 
 once online, each outlet's 3 LEDs show its relay. On the EU model the two
 ADE7953s give each outlet its own Electrical Power Measurement endpoint
 (voltage, current, power, frequency). The scaling is a fixed starting value for
-the model, not yet checked against a known load: stock calibrates every strip in
+the model, not yet checked against a known load: stock calibrates every  in
 the factory, and those per-device values are not used yet. The US model's
 BL0973s are only read and their raw registers logged; it has no power endpoints.
 
