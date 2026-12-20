@@ -303,9 +303,11 @@ int strip_meter_outlets(void)
 {
     static int s_outlets = -1;
     if (s_outlets < 0) {
+        /* Only the EU model (ADE7953) is scaled; an unreadable model gets no
+         * endpoints rather than four that a BL0973 would never update. */
         char model[48] = "";
-        bool us = stock_fw_read_model(model, sizeof(model)) == ESP_OK && strstr(model, "US");
-        s_outlets = us ? 0 : STRIP_OUTLETS;
+        bool eu = stock_fw_read_model(model, sizeof(model)) == ESP_OK && strstr(model, "EU");
+        s_outlets = eu ? STRIP_OUTLETS : 0;
     }
     return s_outlets;
 }

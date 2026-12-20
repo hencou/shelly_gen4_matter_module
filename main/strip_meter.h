@@ -32,8 +32,8 @@ extern "C" {
 typedef void (*strip_meter_cb_t)(int outlet, const power_meter_reading_t *r);
 
 /* Number of outlets that get a Matter power endpoint: 4 on the EU model,
- * 0 on the US model (BL0973, probe only). Uses the factory model, so it is
- * valid before strip_meter_init(). */
+ * 0 on the US model (BL0973, probe only) or when the factory model cannot be
+ * read. Uses the factory model, so it is valid before strip_meter_init(). */
 int strip_meter_outlets(void);
 
 /* Start the meters on the active profile's PM_STRIP_SPI pins. */
