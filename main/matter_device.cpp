@@ -54,6 +54,8 @@ extern "C" {
 #include <app/server/Server.h>
 #include <app/clusters/bindings/binding-table.h>
 #include <app/clusters/switch-server/CodegenIntegration.h>
+#include <app/clusters/electrical-power-measurement-server/ElectricalPowerMeasurementCluster.h>
+#include <app/reporting/reporting.h>
 #include <app/OperationalSessionSetup.h>
 #include <app-common/zap-generated/cluster-objects.h>
 #include <app-common/zap-generated/attributes/Accessors.h>
@@ -1301,28 +1303,90 @@ extern "C" esp_err_t matter_switch_event(uint16_t endpoint_id, matter_switch_evt
  * The ElectricalPowerMeasurement cluster is created dynamically (not in the
  * static ZAP config), so no generated Get/Set accessors exist — use the
  * esp-matter attribute store update path (locks the stack internally). */
+/* esp-matter release/v1.6.1 serves the ElectricalPowerMeasurement attributes
+ * from a cluster delegate; attribute::update() refuses them (managed
+ * internally). One delegate per power endpoint holds the last values. */
+namespace {
+namespace EPM = chip::app::Clusters::ElectricalPowerMeasurement;
+using chip::app::DataModel::Nullable;
+
+class PmDelegate : public EPM::Delegate {
+public:
+    Nullable<int64_t> voltage, current, power, frequency;
+
+    EPM::PowerModeEnum GetPowerMode() override { return EPM::PowerModeEnum::kAc; }
+    uint8_t GetNumberOfMeasurementTypes() override { return 0; }
+
+    /* No accuracy, range or harmonics data: empty lists. */
+    CHIP_ERROR StartAccuracyRead() override { return CHIP_NO_ERROR; }
+    CHIP_ERROR GetAccuracyByIndex(uint8_t, EPM::Structs::MeasurementAccuracyStruct::Type &) override { return CHIP_ERROR_PROVIDER_LIST_EXHAUSTED; }
+    CHIP_ERROR EndAccuracyRead() override { return CHIP_NO_ERROR; }
+    CHIP_ERROR StartRangesRead() override { return CHIP_NO_ERROR; }
+    CHIP_ERROR GetRangeByIndex(uint8_t, EPM::Structs::MeasurementRangeStruct::Type &) override { return CHIP_ERROR_PROVIDER_LIST_EXHAUSTED; }
+    CHIP_ERROR EndRangesRead() override { return CHIP_NO_ERROR; }
+    CHIP_ERROR StartHarmonicCurrentsRead() override { return CHIP_NO_ERROR; }
+    CHIP_ERROR GetHarmonicCurrentsByIndex(uint8_t, EPM::Structs::HarmonicMeasurementStruct::Type &) override { return CHIP_ERROR_PROVIDER_LIST_EXHAUSTED; }
+    CHIP_ERROR EndHarmonicCurrentsRead() override { return CHIP_NO_ERROR; }
+    CHIP_ERROR StartHarmonicPhasesRead() override { return CHIP_NO_ERROR; }
+    CHIP_ERROR GetHarmonicPhasesByIndex(uint8_t, EPM::Structs::HarmonicMeasurementStruct::Type &) override { return CHIP_ERROR_PROVIDER_LIST_EXHAUSTED; }
+    CHIP_ERROR EndHarmonicPhasesRead() override { return CHIP_NO_ERROR; }
+
+    Nullable<int64_t> GetVoltage() override { return voltage; }
+    Nullable<int64_t> GetActiveCurrent() override { return current; }
+    Nullable<int64_t> GetReactiveCurrent() override { return Nullable<int64_t>(); }
+    Nullable<int64_t> GetApparentCurrent() override { return Nullable<int64_t>(); }
+    Nullable<int64_t> GetActivePower() override { return power; }
+    Nullable<int64_t> GetReactivePower() override { return Nullable<int64_t>(); }
+    Nullable<int64_t> GetApparentPower() override { return Nullable<int64_t>(); }
+    Nullable<int64_t> GetRMSVoltage() override { return Nullable<int64_t>(); }
+    Nullable<int64_t> GetRMSCurrent() override { return Nullable<int64_t>(); }
+    Nullable<int64_t> GetRMSPower() override { return Nullable<int64_t>(); }
+    Nullable<int64_t> GetFrequency() override { return frequency; }
+    Nullable<int64_t> GetPowerFactor() override { return Nullable<int64_t>(); }
+    Nullable<int64_t> GetNeutralCurrent() override { return Nullable<int64_t>(); }
+};
+
+#define PM_DELEGATES_MAX 12   /* 4 hardware channels + 8 Lua slots */
+struct { uint16_t ep; PmDelegate *d; } s_pm_delegates[PM_DELEGATES_MAX];
+
+PmDelegate *pm_delegate_for(uint16_t ep)
+{
+    for (auto &e : s_pm_delegates) if (e.d && e.ep == ep) return e.d;
+    return nullptr;
+}
+
+void pm_delegate_register(uint16_t ep, PmDelegate *d)
+{
+    for (auto &e : s_pm_delegates) if (!e.d) { e.ep = ep; e.d = d; return; }
+}
+
+/* Store a reading (mW / mV / mA / mHz) and report it when it moved by at least
+ * min_delta, so meter noise does not become Thread traffic every 2 s. */
+void pm_set(uint16_t ep, Nullable<int64_t> &slot, chip::AttributeId attr, float value, float scale, int64_t min_delta)
+{
+    if (std::isnan(value)) return;   /* NaN = leave unchanged (Lua may report power only) */
+    int64_t v = (int64_t)(value * scale);
+    if (!slot.IsNull()) {
+        int64_t d = v - slot.Value();
+        if (d < 0) d = -d;
+        if (d < min_delta) return;
+    }
+    slot.SetNonNull(v);
+    MatterReportingAttributeChangeCallback(ep, EPM::Id, attr);
+}
+} /* namespace */
+
 static void write_power_attrs(uint16_t ep, float voltage_v, float current_a,
                               float power_w, float frequency_hz)
 {
     if (!ep) return;
-    namespace EPM = chip::app::Clusters::ElectricalPowerMeasurement;
-    /* NaN means "leave this attribute unchanged" (Lua may report power only). */
-    if (!std::isnan(power_w)) {
-        esp_matter_attr_val_t v = esp_matter_nullable_int64(nullable<int64_t>((int64_t)(power_w * 1000.0f)));
-        attribute::update(ep, EPM::Id, EPM::Attributes::ActivePower::Id, &v);
-    }
-    if (!std::isnan(voltage_v)) {
-        esp_matter_attr_val_t v = esp_matter_nullable_int64(nullable<int64_t>((int64_t)(voltage_v * 1000.0f)));
-        attribute::update(ep, EPM::Id, EPM::Attributes::Voltage::Id, &v);
-    }
-    if (!std::isnan(current_a)) {
-        esp_matter_attr_val_t v = esp_matter_nullable_int64(nullable<int64_t>((int64_t)(current_a * 1000.0f)));
-        attribute::update(ep, EPM::Id, EPM::Attributes::ActiveCurrent::Id, &v);
-    }
-    if (!std::isnan(frequency_hz)) {
-        esp_matter_attr_val_t v = esp_matter_nullable_int64(nullable<int64_t>((int64_t)(frequency_hz * 1000.0f)));
-        attribute::update(ep, EPM::Id, EPM::Attributes::Frequency::Id, &v);
-    }
+    PmDelegate *d = pm_delegate_for(ep);
+    if (!d) return;
+    lock::ScopedChipStackLock lk(portMAX_DELAY);
+    pm_set(ep, d->power,     EPM::Attributes::ActivePower::Id,   power_w,      1000.0f, 500);
+    pm_set(ep, d->voltage,   EPM::Attributes::Voltage::Id,       voltage_v,    1000.0f, 500);
+    pm_set(ep, d->current,   EPM::Attributes::ActiveCurrent::Id, current_a,    1000.0f, 10);
+    pm_set(ep, d->frequency, EPM::Attributes::Frequency::Id,     frequency_hz, 1000.0f, 100);
 }
 
 extern "C" void matter_update_power_ch(int ch, float voltage_v, float current_a,
@@ -2216,6 +2280,20 @@ static void force_binding_manager_init(intptr_t)
     ESP_LOGI(TAG, "BindingManager force-initialized (table loaded from NVS)");
 }
 
+/* esp-matter release/v1.6.1: an Electrical Sensor needs at least one measurement
+ * cluster enabled, the power measurement cluster needs AC or DC, and Power
+ * Topology needs exactly one topology feature. */
+static PmDelegate *pm_sensor_config(endpoint::electrical_sensor::config_t &cfg)
+{
+    PmDelegate *d = new PmDelegate();
+    cluster::electrical_power_measurement::config_t &epm = cfg.with_electrical_power_measurement();
+    epm.feature_flags = cluster::electrical_power_measurement::feature::alternating_current::get_id();
+    epm.delegate = d;
+    cfg.power_topology.feature_flags =
+        cluster::power_topology::feature::node_topology::get_id();
+    return d;
+}
+
 static endpoint_t *create_endpoint_for_type(node_t *node, script_slot_type_t type, int channel)
 {
     switch (type) {
@@ -2366,8 +2444,10 @@ static endpoint_t *create_endpoint_for_type(node_t *node, script_slot_type_t typ
          * attribute; the optional Voltage/ActiveCurrent/Frequency attributes are
          * added here so Lua can report them too (all nullable int64, mW/mV/mA/mHz). */
         electrical_sensor::config_t pm_cfg;
+        PmDelegate *pm_d = pm_sensor_config(pm_cfg);
         endpoint_t *ep = electrical_sensor::create(node, &pm_cfg, ENDPOINT_FLAG_NONE, NULL);
-        if (!ep) return NULL;
+        if (!ep) { delete pm_d; return NULL; }
+        pm_delegate_register(endpoint::get_id(ep), pm_d);
         cluster_t *epm = cluster::get(ep, ElectricalPowerMeasurement::Id);
         if (epm) {
             electrical_power_measurement::attribute::create_voltage(epm, nullable<int64_t>());
@@ -2498,8 +2578,10 @@ extern "C" esp_err_t matter_start(const script_slot_type_t *slot_types,
         }
         for (int ch = 0; ch < pm_channels; ch++) {
             electrical_sensor::config_t pm_cfg;
+            PmDelegate *pm_d = pm_sensor_config(pm_cfg);
             endpoint_t *pm_ep = electrical_sensor::create(node, &pm_cfg, ENDPOINT_FLAG_NONE, NULL);
             if (pm_ep) {
+                pm_delegate_register(endpoint::get_id(pm_ep), pm_d);
                 cluster_t *epm = cluster::get(pm_ep, ElectricalPowerMeasurement::Id);
                 if (epm) {
                     electrical_power_measurement::attribute::create_voltage(epm, nullable<int64_t>());
