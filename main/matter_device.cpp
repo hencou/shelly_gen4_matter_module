@@ -1298,14 +1298,10 @@ extern "C" esp_err_t matter_switch_event(uint16_t endpoint_id, matter_switch_evt
     return ESP_OK;
 }
 
-/* Write the four ElectricalPowerMeasurement attributes on a given endpoint.
- * Matter units: mW / mV / mA / mHz. These attributes are nullable int64.
- * The ElectricalPowerMeasurement cluster is created dynamically (not in the
- * static ZAP config), so no generated Get/Set accessors exist — use the
- * esp-matter attribute store update path (locks the stack internally). */
-/* esp-matter release/v1.6.1 serves the ElectricalPowerMeasurement attributes
- * from a cluster delegate; attribute::update() refuses them (managed
- * internally). One delegate per power endpoint holds the last values. */
+/* ElectricalPowerMeasurement values (Matter units mW / mV / mA / mHz, nullable
+ * int64). esp-matter release/v1.6.1 serves these attributes from a cluster
+ * delegate; attribute::update() refuses them (managed internally). One
+ * delegate per power endpoint holds the last values. */
 namespace {
 namespace EPM = chip::app::Clusters::ElectricalPowerMeasurement;
 using chip::app::DataModel::Nullable;
@@ -2592,6 +2588,7 @@ extern "C" esp_err_t matter_start(const script_slot_type_t *slot_types,
                 ESP_LOGI(TAG, "EP%u = Electrical Power Measurement (ch%d)",
                          s_pm_endpoint[ch], ch);
             } else {
+                delete pm_d;
                 ESP_LOGW(TAG, "failed to create electrical sensor endpoint (ch%d)", ch);
             }
         }
