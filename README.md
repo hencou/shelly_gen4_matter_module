@@ -8,7 +8,7 @@
 
 Replacement firmware that turns a **Shelly 1 Gen4**, **1 Mini Gen4**,
 **1PM Gen4**, **1PM Mini Gen4**, **2PM Gen4**, **i4 Gen4**, **1L/2L Gen4**,
-**EM Mini Gen4**, **Plug US Gen4** or **Power Strip 4 Gen4** (probe; all
+**EM Mini Gen4**, **Plug US Gen4** or **Power Strip 4 Gen4** (all
 ESP32-C6) into a native
 **Matter over Thread** device: no Shelly app, no cloud account, no WiFi
 required. Works with **Home Assistant**, **Apple Home**, **Google Home** and any
@@ -143,7 +143,7 @@ tested with this firmware. The EM Mini has a smaller stock app slot (2.94 MB)
 and fs slot; its install zip is sized for that. On the Plug US the LED ring
 shows the status LED pattern in white.
 
-The **Power  4 Gen4** support is a probe build and not yet tested on
+The **Power Strip 4 Gen4** support is a probe build and not yet tested on
 hardware. Its pins come from community hardware measurements; the NTC, the meter
 enable pin (GPIO19) and the meter types come from the stock image. The four
 buttons are SW1–SW4 (`input.button_id()` `"sw1"`–`"sw4"`); SW1 also does the
