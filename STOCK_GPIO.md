@@ -34,7 +34,8 @@ https://updates.shelly.cloud/update/<app code>
 | Add-on Analog IN | 17 | — | 17 | 17 |
 | Add-on Digital IN | 18 | — | 12 | 1 |
 | Add-on 1-Wire in/out | 16 / 9 | — | 16 / 9 | 16 / 9 |
-| Power meter | — | — | BL0942 UART0, 7 + 6 | ADE7953, IRQ 19 |
+| Power meter | — | — | BL0942, 7 + 6 (stock: UART0, this firmware: UART1) | ADE7953, IRQ 19 |
+| Board NTC | — | 4 | 3 | 4 |
 
 
 ### Shelly i4 Gen4
@@ -146,6 +147,18 @@ Notes on individual findings:
 - **BL0942 UART.** The 1PM sets up UART0 with GPIO7 and GPIO6, matching the pair
   this firmware uses. Which of the two is TX and which is RX is not established
   by the call site, so that assignment is still unverified.
+
+## Add-on signal details
+
+Shelly Plus Add-on via the J6 connector. The GPIO numbers below are those of the
+Shelly 1 Gen4; Digital IN differs per model (see the tables above).
+
+| GPIO | Function |
+|---|---|
+| **GPIO9** | 1-Wire TX — DS18B20 commands via ISO7221A isolator. **Active-low** open-drain signalling (idle high); the isolator does not invert, so driving GPIO9 low pulls the bus low |
+| **GPIO16** | 1-Wire RX — DS18B20 responses via isolator. **Active-low**, idle high; a presence pulse reads as low |
+| **GPIO17** | Analog IN — occupancy sensor (e.g. HLK-LD2410S). **Active-high** PWM duty cycle with internal pull-down; ≥25 % duty (≈2.5 V on the 0–10 V scale) counts as occupied |
+| **GPIO18** | Digital IN — TTP223 capacitive touch / add-on switch. **Active-low**, internal pull-up (touch/contact active pulls the pin low). The Add-on terminal itself is active-low too (Shelly specifies −15 V…0.5 V = true, 2.5 V…15 V = false), so the isolator passes the level through uninverted. The stock firmware's "invert digital input" setting does not exist here — invert it in your Lua script if you need the opposite sense |
 
 ## Model string → app code
 
