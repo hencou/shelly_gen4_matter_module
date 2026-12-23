@@ -14,7 +14,7 @@ ESP32-C6) into a native
 required. Works with **Home Assistant**, **Apple Home**, **Google Home** and any
 other Matter 1.6 controller with a Thread border router.
 
-**One firmware image for all ten models** — pick the model on the built-in
+**One firmware image for all the models above** — pick the model on the built-in
 management page, no separate downloads.
 
 **Why this firmware**
@@ -106,7 +106,8 @@ types from the management dashboard, without reflashing or re-commissioning:
 
 ## Target hardware
 
-One firmware image supports ten Gen4 models (all ESP32-C6, 8 MB flash). The
+One firmware image supports all the models in the table below (all ESP32-C6,
+8 MB flash). The
 firmware picks the model from the factory model ID in the module's `shelly`
 partition, which neither flashing nor a factory reset erases. When that ID is
 missing or unknown it uses the Shelly 1 Gen4 profile. You can override the model
@@ -114,23 +115,26 @@ on the management dashboard (**Hardware → Device Type**); the choice is stored
 NVS and applied on the next boot. The correct GPIO mapping is then used for the
 relay(s), wall-switch input(s), onboard button and status LED.
 
-| Model | Relay | Switch | Button | Status LED | Add-on (Digital IN) | Power meter | Board NTC |
-|---|---|---|---|---|---|---|---|
-| **Shelly 1 Gen4 and UL** | GPIO5 | GPIO10 | GPIO4 | GPIO15 | yes (GPIO18) | — | — |
-| **Shelly 1 Mini Gen4** | GPIO10 | GPIO12 | GPIO22 | GPIO5 | — | — | GPIO4 |
-| **Shelly 1PM Gen4** | GPIO4 | GPIO10 | GPIO1 | GPIO11 | yes (GPIO12) | BL0942 (UART1 GPIO7 + GPIO6, 9600 baud) | GPIO3 |
-| **Shelly 2PM Gen4** | GPIO5 + GPIO3 | GPIO11 + GPIO10 | GPIO12 | GPIO18 | yes (GPIO1) | ADE7953 dual-channel (IRQ=GPIO19, I2C SDA=GPIO6 SCL=GPIO7) | GPIO4 |
-| **Shelly i4 Gen4** | — | GPIO10 + GPIO7 + GPIO6 + GPIO5 (SW1–SW4) | GPIO4 | GPIO11 | yes (1-Wire + Analog IN; Digital IN not yet) | — | — |
-| **Shelly 1PM Mini Gen4** | GPIO10 | GPIO12 | GPIO22 | GPIO5 | — | BL0942 (UART1 TX GPIO20 / RX GPIO19, 9600 baud) | GPIO4 |
-| **Shelly EM Mini Gen4** | — | — | GPIO22 | GPIO5 | — | BL0942 with CT clamp (UART1 TX GPIO20 / RX GPIO19) | GPIO4 |
-| **Shelly Plug US Gen4** | GPIO4 | — | GPIO7 | 12 × WS2812 ring on GPIO6 | — | BL0942 (UART1 TX GPIO18 / RX GPIO19) | — |
-| **Shelly Power Strip 4 Gen4** | GPIO4 / GPIO2 / GPIO3 / GPIO1 | buttons 2–4: GPIO22 / GPIO23 / GPIO21 | button 1: GPIO20 | 12 × WS2812 ring on GPIO18 (3 per outlet) | — | 2 × ADE7953 (EU, one power endpoint per outlet) or 2 × BL0973 (US, logged only) on SPI | GPIO0 |
-| **Shelly 1L / 2L Gen4** | latching, via STM32 on UART1 (GPIO10/GPIO1), see [STES.md](STES.md) | GPIO6 + GPIO3 (SW1, SW2) | GPIO7 | GPIO9 | — | — | — |
+| Model | Relays | Switch inputs | Add-on | Power meter | Board NTC | Tested |
+|---|---|---|---|---|---|---|
+| **Shelly 1 Gen4** (default) | 1 | 1 | yes | — | — | yes (incl. UL) |
+| **Shelly 1 Mini Gen4** | 1 | 1 | — | — | yes | yes |
+| **Shelly 1PM Gen4** | 1 | 1 | yes | BL0942 | yes | no |
+| **Shelly 2PM Gen4** | 2 | 2 | yes | ADE7953 | yes | no |
+| **Shelly i4 Gen4** | — | 4 | yes (no Digital IN yet) | — | — | no |
+| **Shelly 1PM Mini Gen4** | 1 | 1 | — | BL0942 | yes | no |
+| **Shelly EM Mini Gen4** | — | — | — | BL0942 (CT clamp) | yes | no |
+| **Shelly Plug US Gen4** | 1 | — | — | BL0942 | — | no |
+| **Shelly Power Strip 4 Gen4** | 4 | 4 buttons | — | ADE7953 (EU), BL0973 (US, logged only) | yes | no |
+| **Shelly 1L / 2L Gen4** | 1 / 2 (latching) | 2 | — | — | — | 1L only |
 
-See [STOCK_GPIO.md](STOCK_GPIO.md) for the evidence per field. The Add-on Analog IN
-(GPIO17) and 1-Wire (GPIO16 in / GPIO9 out) are identical on every Add-on model;
-only Digital IN moves. On the i4 Gen4 the Digital IN pin is not established yet,
-so only 1-Wire and Analog IN are enabled there.
+> ⚠️ On the Shelly 1 Gen4 the SW input has no internal pull and belongs to a
+> **mains-referenced** input circuit (see
+> [UART console and SW pull-up](#uart-console-and-sw-pull-up)).
+
+GPIO assignments per model and the evidence for them are in
+[STOCK_GPIO.md](STOCK_GPIO.md). On the i4 Gen4 the Add-on Digital IN pin is not
+established yet, so only 1-Wire and Analog IN are enabled there.
 
 On the **1L / 2L Gen4** the latching relays are switched by an STM32 over UART
 (STES, see [STES.md](STES.md)). Select the device type on the management page
@@ -162,15 +166,11 @@ pull-up), and the wall-switch inputs **active-high**. Exceptions: the Power Stri
 buttons are active-low with a pull-up, and the **SW inputs with pull-up** setting
 does the same for a module on a 3.3 V bench (see [UART console and SW pull-up](#uart-console-and-sw-pull-up)).
 
-> ℹ️ **Shelly 1 Mini Gen4 is supported.** Since installing straight from the stock Shelly web UI now
-> works (see [Firmware updates](#firmware-updates)), the Mini can be flashed
-> without opening it. The Mini has **no** Shelly Plus Add-on connector, so the
-> add-on inputs are unavailable on it.
-
-> ⚠️ **Test status:** only the **Shelly 1 Gen4 and UL**, **Shelly 1 Gen4 mini** and **1L Gen4** has been verified on real
-> hardware. The other profiles match the stock firmware pin-for-pin but
-> have **not** been hardware-tested. The UL version of the Shelly 1 Gen4 has
-> been confirmed working by a community user. The BL0942 and ADE7953 scaling constants
+> ⚠️ **Test status:** only the **Shelly 1 Gen4**, **Shelly 1 Mini Gen4** and **Shelly 1L Gen4**
+> have been verified on real hardware. The UL version of the Shelly 1 Gen4 has
+> been confirmed working by a community user. The other profiles match the
+> stock firmware pin-for-pin but have **not** been hardware-tested. The BL0942
+> and ADE7953 scaling constants
 > are placeholders and **must** be calibrated against a known load on real
 > hardware before the reported voltage/current/power values are trustworthy.
 
@@ -242,9 +242,12 @@ supply, and the sensor logic (e.g. "presence → light on, no presence for 5 min
 > either select the active-low option of the sensor (TTP223 `AHLB` pad) or
 > invert the value in your Lua script.
 
-The wiring and polarity of each Add-on GPIO are listed under
-[Pin mapping](#pin-mapping); example scripts for a touch pad, a presence
-sensor and a temperature probe are in [SCRIPTS.md](SCRIPTS.md).
+**Analog IN** counts as occupied from 25 % PWM duty cycle (≈2.5 V on the
+0–10 V scale).
+
+Example scripts for a touch pad, a presence sensor and a temperature probe are
+in [SCRIPTS.md](SCRIPTS.md), the GPIO and signal details in
+[STOCK_GPIO.md](STOCK_GPIO.md#add-on-signal-details).
 
 ## Setup procedure
 
@@ -547,38 +550,6 @@ factory-fresh stock unit and has to be set up again from scratch.
 > ⚠️ **The bootloader rewrite at `0x0` is the one irreversible step.** If it is
 > interrupted (power loss mid-write) the device has no valid loader and needs
 > UART recovery. Keep your full 8 MB UART backup as the guaranteed fallback.
-
-## Pin mapping
-
-**Onboard Shelly 1 Gen4:**
-
-| GPIO | Function |
-|---|---|
-| **GPIO4** | PCB button — **active-low**, internal pull-up |
-| **GPIO5** | Relay output — **active-high** (high = relay closed) |
-| **GPIO10** | Pushbutton input / SW terminal — **active-high**, no internal pull (mains-referenced input circuit). With **SW inputs with pull-up** on it becomes active-low with a pull-up so a plain button to GND works, see [UART console and SW pull-up](#uart-console-and-sw-pull-up) |
-| **GPIO15** | Status LED — **active-low** (low = LED on) |
-
-**Shelly Plus Add-on** (via J6 connector):
-
-| GPIO | Function |
-|---|---|
-| **GPIO9** | 1-Wire TX — DS18B20 commands via ISO7221A isolator. **Active-low** open-drain signalling (idle high); the isolator does not invert, so driving GPIO9 low pulls the bus low |
-| **GPIO16** | 1-Wire RX — DS18B20 responses via isolator. **Active-low**, idle high; a presence pulse reads as low |
-| **GPIO17** | Analog IN — occupancy sensor (e.g. HLK-LD2410S). **Active-high** PWM duty cycle with internal pull-down; ≥25 % duty (≈2.5 V on the 0–10 V scale) counts as occupied |
-| **GPIO18** | Digital IN — TTP223 capacitive touch / add-on switch. **Active-low**, internal pull-up (touch/contact active pulls the pin low). The Add-on terminal itself is active-low too (Shelly specifies −15 V…0.5 V = true, 2.5 V…15 V = false), so the isolator passes the level through uninverted. The stock firmware's "invert digital input" setting does not exist here — invert it in your Lua script if you need the opposite sense |
-
-**J6 connector pinout** (1.27 mm pitch, 7-pin header on back of PCB):
-
-| Pin | Function | GPIO | Notes |
-|---|---|---|---|
-| 1 | ESP_DBG_UART | GPIO18 | not used for flashing |
-| 2 | TXD | GPIO16 | Shelly TXD → CP2102 RXD |
-| 3 | RXD | GPIO17 | Shelly RXD ← CP2102 TXD |
-| 4 | 3.3V | — | power supply (no 5V!) |
-| 5 | RESET | EN | not needed for manual flashing |
-| 6 | GPIO0 (BOOT) | GPIO9 | low at power-up → flash mode; labelled GPIO0 by Shelly, but the ESP32-C6 boot strap is GPIO9 (also 1-Wire TX of the Add-on) |
-| 7 | GND | — | pin closest to `J6` silkscreen |
 
 ## Lua scripting API
 
