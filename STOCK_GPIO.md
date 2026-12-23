@@ -128,7 +128,7 @@ the pins (SW1 6, SW2 3, button 7, LED 9, STM UART1 RX 10 / TX 1, BOOT0 5,
 RESET 4) and the protocol. Supported since 1.7.1: the 1L is tested on hardware,
 the 2L is not yet.
 
-Notes on individual findings:
+### Notes on individual findings:
 
 - **Add-on Digital IN is not the same pin on every model.** This firmware drove
   GPIO18 on all of them, which on a 2PM is the status LED. Digital IN is now a
