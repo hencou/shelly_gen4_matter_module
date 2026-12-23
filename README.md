@@ -1,4 +1,4 @@
-# Shelly Gen4 Matter Module — open-source Matter over Thread firmware for Shelly 1 Gen4, 1 Mini Gen4, 1PM Gen4, 1PM Mini Gen4, 2PM Gen4, i4 Gen4, 1L/2L Gen4, EM Mini Gen4, Plug US Gen4 and Power Strip 4 Gen4
+# Shelly Gen4 Matter Module — open-source Matter over Thread firmware for Shelly 1 Gen4/UL, 1 Mini Gen4, 1PM Gen4, 1PM Mini Gen4, 2PM Gen4, i4 Gen4, 1L/2L Gen4, EM Mini Gen4, Plug US Gen4 and Power Strip 4 Gen4
 
 [![Latest release](https://img.shields.io/github/v/release/hencou/shelly_gen4_matter_module?label=release)](https://github.com/hencou/shelly_gen4_matter_module/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -6,7 +6,7 @@
 ![Thread](https://img.shields.io/badge/Thread-OpenThread-green)
 ![ESP32-C6](https://img.shields.io/badge/ESP32--C6-ESP--IDF%206.0-orange)
 
-Replacement firmware that turns a **Shelly 1 Gen4**, **1 Mini Gen4**,
+Replacement firmware that turns a **Shelly 1 Gen4**, **Shelly 1 Gen4 UL**, **1 Mini Gen4**,
 **1PM Gen4**, **1PM Mini Gen4**, **2PM Gen4**, **i4 Gen4**, **1L/2L Gen4**,
 **EM Mini Gen4**, **Plug US Gen4** or **Power Strip 4 Gen4** (all
 ESP32-C6) into a native
@@ -116,7 +116,7 @@ relay(s), wall-switch input(s), onboard button and status LED.
 
 | Model | Relay | Switch | Button | Status LED | Add-on (Digital IN) | Power meter | Board NTC |
 |---|---|---|---|---|---|---|---|
-| **Shelly 1 Gen4** (default) | GPIO5 | GPIO10 | GPIO4 | GPIO15 | yes (GPIO18) | — | — |
+| **Shelly 1 Gen4 and UL** | GPIO5 | GPIO10 | GPIO4 | GPIO15 | yes (GPIO18) | — | — |
 | **Shelly 1 Mini Gen4** | GPIO10 | GPIO12 | GPIO22 | GPIO5 | — | — | GPIO4 |
 | **Shelly 1PM Gen4** | GPIO4 | GPIO10 | GPIO1 | GPIO11 | yes (GPIO12) | BL0942 (UART1 GPIO7 + GPIO6, 9600 baud) | GPIO3 |
 | **Shelly 2PM Gen4** | GPIO5 + GPIO3 | GPIO11 + GPIO10 | GPIO12 | GPIO18 | yes (GPIO1) | ADE7953 dual-channel (IRQ=GPIO19, I2C SDA=GPIO6 SCL=GPIO7) | GPIO4 |
@@ -167,9 +167,10 @@ does the same for a module on a 3.3 V bench (see [UART console and SW pull-up](#
 > without opening it. The Mini has **no** Shelly Plus Add-on connector, so the
 > add-on inputs are unavailable on it.
 
-> ⚠️ **Test status:** only the **Shelly 1 Gen4** and **Shelly 1 Gen4 mini** has been verified on real
+> ⚠️ **Test status:** only the **Shelly 1 Gen4 and UL**, **Shelly 1 Gen4 mini** and **1L Gen4** has been verified on real
 > hardware. The other profiles match the stock firmware pin-for-pin but
-> have **not** been hardware-tested. The BL0942 and ADE7953 scaling constants
+> have **not** been hardware-tested. The UL version of the Shelly 1 Gen4 has
+> been confirmed working by a community user. The BL0942 and ADE7953 scaling constants
 > are placeholders and **must** be calibrated against a known load on real
 > hardware before the reported voltage/current/power values are trustworthy.
 
