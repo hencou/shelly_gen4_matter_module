@@ -30,6 +30,7 @@ static const struct {
     hw_device_type_t type;
 } MODEL_APP[] = {
     { "S4SW-001X16EU",   "S1G4",      HW_1_GEN4        },   /* Shelly 1 Gen4 */
+    { "S4SW-001X15UL",   "S1G4",      HW_1_GEN4        },   /* Shelly 1 Gen4 UL */
     { "S4SW-001X8EU",    "Mini1G4",   HW_1_MINI_GEN4   },   /* Shelly 1 Mini Gen4 */
     { "S4SW-001P16EU",   "S1PMG4",    HW_1PM_GEN4      },   /* Shelly 1PM Gen4 */
     { "S4SW-001P8EU",    "Mini1PMG4", HW_1PM_MINI_GEN4 },   /* Shelly 1PM Mini Gen4 */
