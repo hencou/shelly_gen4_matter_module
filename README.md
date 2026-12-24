@@ -260,7 +260,9 @@ There are two ways to install the firmware for the first time.
 
 **Option A — from the stock Shelly web UI (no UART, no opening the device):**
 - Download the precompiled `shelly-gen4-matter-module-<model>-v<version>-ota.zip`
-  **for your model** (`1-gen4`, `1-mini-gen4`, `1pm-gen4` or `2pm-gen4`) from the Releases page:
+  **for your model** (`1-gen4` (also for the 1 Gen4 UL), `1-mini-gen4`, `1pm-gen4`,
+  `1pm-mini-gen4`, `2pm-gen4`, `i4-gen4`, `1l-gen4`, `2l-gen4`, `em-mini-gen4`,
+  `plug-us-gen4` or `power-strip-gen4`) from the Releases page:
 https://github.com/hencou/shelly_gen4_matter_module/releases
 
 - Or build the web-UI zip packages from source:

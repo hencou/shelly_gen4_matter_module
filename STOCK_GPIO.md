@@ -171,6 +171,7 @@ Plug, 1L and 2L IDs are the model IDs these devices report in
 | Model string | App code | Device type |
 |---|---|---|
 | `S4SW-001X16EU` | `S1G4` | Shelly 1 Gen4 |
+| `S4SW-001X15UL` | `S1G4` | Shelly 1 Gen4 UL (model ID from the device label, confirmed working by a community user) |
 | `S4SW-001X8EU` | `Mini1G4` | Shelly 1 Mini Gen4 |
 | `S4SW-001P16EU` | `S1PMG4` | Shelly 1PM Gen4 |
 | `S4SW-001P8EU` | `Mini1PMG4` | Shelly 1PM Mini Gen4 |
