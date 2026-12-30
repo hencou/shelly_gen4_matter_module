@@ -5,24 +5,20 @@ every version are on the [Releases page](https://github.com/hencou/shelly_gen4_m
 The Matter `SoftwareVersion` is bumped with every release so controllers offer
 the update over Matter OTA.
 
-## Unreleased
-
-- **Shelly 1 Gen4 UL (`S4SW-001X15UL`):** confirmed working by a community user
-  with the 1 Gen4 profile. The model ID is now listed, so it is recognised
-  explicitly instead of through the fallback to the Shelly 1 Gen4.
-- **Electrical Power Measurement on esp-matter 1.6.1:** the power endpoints
-  (built-in meters and the Lua `Power` slot) have device type and clusters again
-  and report their values through a cluster delegate. Values are reported when
-  they change by at least 0.5 W, 0.5 V, 10 mA or 0.1 Hz. Re-interview the device
-  in your controller to get the sensors.
-
-## 1.7.5 — 2026-12-15
+## 1.7.5 — 2026-12-21
 
 Cleanup release: one naming scheme for inputs, relays and Lua units. Slots,
 endpoint IDs, settings and backups from 1.7.4 are converted automatically, so
 pairings and bindings stay. **Some Lua scripts need a one-line edit**; the log
 shows `slot N: check the script: ...` at boot for each one.
 
+- **Electrical Power Measurement on esp-matter 1.6.1:** the power endpoints
+  (built-in meters and the Lua `Power` slot) have device type and clusters again
+  and report their values through a cluster delegate. Values are reported when
+  they change by at least 0.5 W, 0.5 V, 10 mA or 0.1 Hz. Re-interview the device
+  in your controller to get the sensors.
+- **Shelly 1 Gen4 UL (`S4SW-001X15UL`):** confirmed working by a community user
+  with the 1 Gen4 profile.
 - **Lua changes (scripts are not rewritten):**
   - `input.button_id()` returns a name: `"sw1"`–`"sw4"`, `"digital"` (Add-on
     Digital IN) or `"btn"` (onboard button) instead of 0–5. `id == 0` becomes
