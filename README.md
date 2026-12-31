@@ -120,7 +120,7 @@ relay(s), wall-switch input(s), onboard button and status LED.
 | **Shelly 1 Gen4** (default) | 1 | 1 | yes | — | — | yes (incl. UL) |
 | **Shelly 1 Mini Gen4** | 1 | 1 | — | — | yes | yes |
 | **Shelly 1PM Gen4** | 1 | 1 | yes | BL0942 | yes | no |
-| **Shelly 2PM Gen4** | 2 | 2 | yes | ADE7953 | yes | no |
+| **Shelly 2PM Gen4** | 2 | 2 | yes | ADE7953 | yes | yes (community) |
 | **Shelly i4 Gen4** | — | 4 | yes (no Digital IN yet) | — | — | no |
 | **Shelly 1PM Mini Gen4** | 1 | 1 | — | BL0942 | yes | no |
 | **Shelly EM Mini Gen4** | — | — | — | BL0942 (CT clamp) | yes | no |
@@ -168,7 +168,8 @@ does the same for a module on a 3.3 V bench (see [UART console and SW pull-up](#
 
 > ⚠️ **Test status:** only the **Shelly 1 Gen4**, **Shelly 1 Mini Gen4** and **Shelly 1L Gen4**
 > have been verified on real hardware. The UL version of the Shelly 1 Gen4 has
-> been confirmed working by a community user. The other profiles match the
+> been confirmed working by a community user, and so has the Shelly 2PM Gen4
+> (power readings not yet checked against a known load). The other profiles match the
 > stock firmware pin-for-pin but have **not** been hardware-tested. The BL0942
 > and ADE7953 scaling constants
 > are placeholders and **must** be calibrated against a known load on real
