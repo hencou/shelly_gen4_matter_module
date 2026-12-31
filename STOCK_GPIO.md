@@ -175,7 +175,7 @@ Plug, 1L and 2L IDs are the model IDs these devices report in
 | `S4SW-001X8EU` | `Mini1G4` | Shelly 1 Mini Gen4 |
 | `S4SW-001P16EU` | `S1PMG4` | Shelly 1PM Gen4 |
 | `S4SW-001P8EU` | `Mini1PMG4` | Shelly 1PM Mini Gen4 |
-| `S4SW-002P16EU` | `S2PMG4` | Shelly 2PM Gen4 |
+| `S4SW-002P16EU` | `S2PMG4` | Shelly 2PM Gen4 (confirmed working by a community user) |
 | `S4SN-0A24X` / `S4SN-0D24X` / `S4SN-2A24X` | `I4G4` | Shelly i4 Gen4 |
 | `S4SW-0A1X1EUL` | `S1LG4` | Shelly 1L Gen4 |
 | `S4SW-0A2X4EUL` | `S2LG4` | Shelly 2L Gen4 |
